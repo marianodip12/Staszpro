@@ -40,6 +40,8 @@ export interface PlayerPickerProps {
    * keeps the standard grouped-by-position layout.
    */
   priorityZone?: CourtZoneId | null;
+  /** Título personalizado (ej. "¿Quién pisó la línea?"). Si no, se deriva del kind. */
+  title?: string;
 }
 
 export const PlayerPicker = ({
@@ -54,6 +56,7 @@ export const PlayerPicker = ({
   kind,
   allowSkip = true,
   priorityZone = null,
+  title: titleOverride,
 }: PlayerPickerProps) => {
   const t = useT();
   const upsertPlayer = useMatchStore((s) => s.upsertPlayer);
@@ -101,10 +104,10 @@ export const PlayerPicker = ({
     return Array.from(byNumber.values()).sort((a, b) => a.number - b.number);
   }, [adhocPlayers]);
 
-  const title =
-    kind === 'goalkeeper' ? (t.live_title === 'En Vivo' ? '¿Qué arquero?' : t.live_title === 'Live' ? 'Which goalkeeper?' : 'Qual goleiro?') :
+  const title = titleOverride ??
+    (kind === 'goalkeeper' ? (t.live_title === 'En Vivo' ? '¿Qué arquero?' : t.live_title === 'Live' ? 'Which goalkeeper?' : 'Qual goleiro?') :
     kind === 'sanctioned' ? (t.live_title === 'En Vivo' ? '¿A qué jugador?' : t.live_title === 'Live' ? 'Which player?' : 'Qual jogador?') :
-                            (t.live_title === 'En Vivo' ? '¿Quién tiró?' : t.live_title === 'Live' ? 'Who shot?' : 'Quem arremessou?');
+                            (t.live_title === 'En Vivo' ? '¿Quién tiró?' : t.live_title === 'Live' ? 'Who shot?' : 'Quem arremessou?'));
 
   const description = teamName
     ? `${teamName}${players.length > 0 ? ` · ${players.length} ${t.player_dialog_name.toLowerCase()}s` : ''}`

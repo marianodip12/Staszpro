@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { computeScore } from '@/domain/events';
-import { EMPTY_DRAFT, buildEvent, rosterKindFor, splitRoster } from '@/domain/live';
+import { EMPTY_DRAFT, buildEvent, rosterKindFor, splitRoster, supportsOvertime } from '@/domain/live';
 import { eventChangesPossession, otherTeam } from '@/domain/recommendations';
 import type { EventType, HandballEvent, PersonRef, Team } from '@/domain/types';
 import { useMatchStore } from '@/lib/store';
@@ -207,6 +207,7 @@ export const LiveMatchFree = ({ modeSwitch }: LiveMatchFreeProps = {}) => {
         homeColor={match.homeColor} awayColor={match.awayColor}
         homeScore={score.h} awayScore={score.a}
         clock={clock} onClockChange={setClock}
+        allowOvertime={supportsOvertime(match.competition)}
       />
 
       {/* Mode switch — only shown when embedded in the Pro page */}

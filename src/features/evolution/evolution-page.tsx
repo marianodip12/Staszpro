@@ -323,10 +323,11 @@ const MatchView = ({ matches, selectedId, onSelect, myTeamName, myColor }: {
       </Card>
 
       {/* Key moments */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className={cn("grid gap-2", moments.length > 4 ? "grid-cols-5" : "grid-cols-4")}>
         {moments.map((m) => {
           const label = m.minute === 30 ? t.evo_halftime
             : m.minute === 60 ? t.card_final
+            : m.minute === 70 ? 'Final TE'
             : m.label;
           return (
           <Card key={m.minute} className="text-center">
@@ -426,19 +427,22 @@ const ScoreChart = ({
           {v}
         </text>
       ))}
-      {/* Half-time marker */}
-      <line
-        x1={scaleX(30)} x2={scaleX(30)}
-        y1={padY} y2={height - padY}
-        stroke="currentColor" className="text-muted-fg/40"
-        strokeWidth={0.5}
-        strokeDasharray="3 3"
-      />
+      {/* Half-time marker (+ fin del tiempo reglamentario si hubo tiempo extra) */}
+      {[30, ...(maxMin > 60 ? [60] : [])].map((m) => (
+        <line
+          key={m}
+          x1={scaleX(m)} x2={scaleX(m)}
+          y1={padY} y2={height - padY}
+          stroke="currentColor" className="text-muted-fg/40"
+          strokeWidth={0.5}
+          strokeDasharray="3 3"
+        />
+      ))}
       {/* Lines */}
       <path d={homePath} fill="none" stroke={homeColor} strokeWidth={1.8} strokeLinecap="round" />
       <path d={awayPath} fill="none" stroke={awayColor} strokeWidth={1.8} strokeLinecap="round" />
       {/* X-axis labels */}
-      {[0, 15, 30, 45, 60].filter((m) => m <= maxMin).map((m) => (
+      {[0, 15, 30, 45, 60, 70].filter((m) => m <= maxMin).map((m) => (
         <text key={m} x={scaleX(m)} y={height - 2} className="fill-muted-fg" fontSize="8" textAnchor="middle">
           {m}'
         </text>
@@ -485,7 +489,7 @@ const DiffChart = ({
       />
       <path d={areaPath} fill={myColor} opacity={0.25} />
       <path d={topPath} fill="none" stroke={myColor} strokeWidth={1.8} />
-      {[0, 15, 30, 45, 60].filter((m) => m <= maxMin).map((m) => (
+      {[0, 15, 30, 45, 60, 70].filter((m) => m <= maxMin).map((m) => (
         <text key={m} x={scaleX(m)} y={height - 2} className="fill-muted-fg" fontSize="8" textAnchor="middle">
           {m}'
         </text>

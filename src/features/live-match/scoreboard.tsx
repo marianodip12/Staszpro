@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogFooter } from '@/components/ui/dialog';
 import { Input, Label } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { adjustClock, clockToMinute, setClockSeconds, tickClock, type ClockState, type Half } from '@/domain/live';
+import { adjustClock, clockToMinute, halfDurationSec, OVERTIME_HALF_SEC, setClockSeconds, tickClock, type ClockState, type Half } from '@/domain/live';
 import { cn } from '@/lib/cn';
 
 export interface ScoreboardProps {
@@ -16,9 +16,18 @@ export interface ScoreboardProps {
   awayScore: number;
   clock: ClockState;
   onClockChange: (clock: ClockState) => void;
+  /** true si la competición permite tiempo extra (Copa, Super 8). */
+  allowOvertime?: boolean;
 }
 
-export const Scoreboard = ({ home, away, homeColor, awayColor, homeScore, awayScore, clock, onClockChange }: ScoreboardProps) => {
+const HALF_LABEL: Record<Half, string> = {
+  1: '1er tiempo',
+  2: '2do tiempo',
+  3: '1er tiempo extra',
+  4: '2do tiempo extra',
+};
+
+export const Scoreboard = ({ home, away, homeColor, awayColor, homeScore, awayScore, clock, onClockChange, allowOvertime = false }: ScoreboardProps) => {
   const t = useT();
   const [editOpen, setEditOpen] = useState(false);
 
@@ -51,6 +60,20 @@ export const Scoreboard = ({ home, away, homeColor, awayColor, homeScore, awaySc
     onClockChange({ seconds: 0, half: 2, running: false });
   };
 
+  // Empate al final del 2do tiempo en Copa/Super 8 → tiempo extra (2 × 5').
+  // El botón aparece desde el minuto 25 del 2T, igual que el cambio de tiempo.
+  const tied = homeScore === awayScore;
+  const showStartOvertime = allowOvertime && clock.half === 2 && clock.seconds >= 25 * 60 && tied;
+  const showStartOvertimeSecond = clock.half === 3 && clock.seconds >= OVERTIME_HALF_SEC - 60;
+
+  const startOvertime = () => {
+    onClockChange({ seconds: 0, half: 3, running: false });
+  };
+
+  const startOvertimeSecond = () => {
+    onClockChange({ seconds: 0, half: 4, running: false });
+  };
+
   return (
     <>
       <div className="rounded-lg border border-border bg-surface p-3">
@@ -74,7 +97,7 @@ export const Scoreboard = ({ home, away, homeColor, awayColor, homeScore, awaySc
               {mm}:{ss}
             </button>
             <div className="mt-1.5 px-2 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-[10px] font-medium text-primary">
-              {clock.half === 1 ? '1er tiempo' : '2do tiempo'} · {minute}'
+              {HALF_LABEL[clock.half]} · {minute}'
             </div>
           </div>
 
@@ -114,6 +137,28 @@ export const Scoreboard = ({ home, away, homeColor, awayColor, homeScore, awaySc
             ▶ Pasar al 2do tiempo (reinicia el reloj a 0:00)
           </Button>
         )}
+
+        {showStartOvertime && (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={startOvertime}
+            className="w-full h-10 text-xs mt-2 bg-warning/90 hover:bg-warning text-black"
+          >
+            ⏱ Empate: pasar a tiempo extra (2 × 5', reinicia a 0:00)
+          </Button>
+        )}
+
+        {showStartOvertimeSecond && (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={startOvertimeSecond}
+            className="w-full h-10 text-xs mt-2 bg-primary/90 hover:bg-primary"
+          >
+            ▶ Pasar al 2do tiempo extra (reinicia el reloj a 0:00)
+          </Button>
+        )}
       </div>
 
       <EditClockDialog
@@ -121,6 +166,7 @@ export const Scoreboard = ({ home, away, homeColor, awayColor, homeScore, awaySc
         onClose={() => setEditOpen(false)}
         clock={clock}
         onSave={onClockChange}
+        allowOvertime={allowOvertime}
       />
     </>
   );
@@ -165,9 +211,10 @@ interface EditClockDialogProps {
   onClose: () => void;
   clock: ClockState;
   onSave: (clock: ClockState) => void;
+  allowOvertime: boolean;
 }
 
-const EditClockDialog = ({ open, onClose, clock, onSave }: EditClockDialogProps) => {
+const EditClockDialog = ({ open, onClose, clock, onSave, allowOvertime }: EditClockDialogProps) => {
   const t = useT();
   const [minStr, setMinStr] = useState('0');
   const [secStr, setSecStr] = useState('0');
@@ -180,8 +227,10 @@ const EditClockDialog = ({ open, onClose, clock, onSave }: EditClockDialogProps)
     setHalf(clock.half);
   }, [open, clock]);
 
+  const maxMin = halfDurationSec(half) / 60;
+
   const handleSave = () => {
-    const m = Math.max(0, Math.min(30, Number(minStr) || 0));
+    const m = Math.max(0, Math.min(maxMin, Number(minStr) || 0));
     const s = Math.max(0, Math.min(59, Number(secStr) || 0));
     const next = setClockSeconds({ ...clock, half }, m * 60 + s);
     onSave(next);
@@ -201,7 +250,7 @@ const EditClockDialog = ({ open, onClose, clock, onSave }: EditClockDialogProps)
           <Input
             type="number"
             min={0}
-            max={30}
+            max={maxMin}
             value={minStr}
             onChange={(e) => setMinStr(e.target.value)}
             className="mt-2 font-mono"
@@ -229,6 +278,12 @@ const EditClockDialog = ({ open, onClose, clock, onSave }: EditClockDialogProps)
         >
           <option value="1">Primer tiempo (0–30')</option>
           <option value="2">Segundo tiempo (30–60')</option>
+          {(allowOvertime || half >= 3) && (
+            <option value="3">Primer tiempo extra (60–65')</option>
+          )}
+          {(allowOvertime || half >= 3) && (
+            <option value="4">Segundo tiempo extra (65–70')</option>
+          )}
         </Select>
       </div>
       <DialogFooter className="sm:justify-end">

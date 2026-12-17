@@ -72,7 +72,7 @@ export const EventEditDialog = ({
   if (!event) return null;
 
   const handleSave = () => {
-    const minNum = Math.max(0, Math.min(60, Number(minute) || 0));
+    const minNum = Math.max(0, Math.min(70, Number(minute) || 0));
     const playerNum = shooterNumber.trim() === '' ? null : Number(shooterNumber);
     const playerName = shooterName.trim();
     const personRef =
@@ -127,7 +127,7 @@ export const EventEditDialog = ({
               type="number"
               inputMode="numeric"
               min={0}
-              max={60}
+              max={70}
               value={minute}
               onChange={(e) => setMinute(e.target.value)}
               className="mt-1.5 font-mono"

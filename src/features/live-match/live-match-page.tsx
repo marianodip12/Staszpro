@@ -29,6 +29,7 @@ import { useMatchStore } from '@/lib/store';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/cn';
 import { Scoreboard } from './scoreboard';
+import { supportsOvertime } from '@/domain/live';
 import { PlayerPicker, type PickerKind } from './player-picker';
 import { LiveStats } from './live-stats';
 import { EventTimeline } from './event-timeline';
@@ -493,6 +494,9 @@ const LiveMatchPagePro = () => {
         adhocPlayers: adhoc,
         teamColor: team === 'home' ? match.homeColor : match.awayColor,
         teamName: team === 'home' ? match.home : match.away,
+        title: pendingTagged.turnoverReason === 'line' ? '¿Quién pisó la línea?'
+             : pendingTagged.turnoverReason === 'invasion' ? '¿Quién invadió el área?'
+             : undefined,
         onPick: handleTaggedPicked,
       };
     }
@@ -563,6 +567,7 @@ const LiveMatchPagePro = () => {
         awayScore={score.a}
         clock={clock}
         onClockChange={setClock}
+        allowOvertime={supportsOvertime(match.competition)}
       />
 
       {/* Attacker selector — arriba de todo para controlar stats y carga */}
@@ -881,6 +886,7 @@ const LiveMatchPagePro = () => {
           teamName={pickerContext.teamName}
           kind={pickerContext.kind}
           priorityZone={'priorityZone' in pickerContext ? pickerContext.priorityZone : null}
+          title={'title' in pickerContext ? pickerContext.title : undefined}
         />
       )}
       </div>

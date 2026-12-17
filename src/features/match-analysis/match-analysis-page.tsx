@@ -44,12 +44,13 @@ import { EventEditDialog } from '@/features/live-match/event-edit-dialog';
 import { shareMatch, getShareStatus } from '@/lib/share';
 
 // ─── Period filter ──────────────────────────────────────────────────────
-type PeriodFilter = 'full' | 'first' | 'second';
+type PeriodFilter = 'full' | 'first' | 'second' | 'overtime';
 
 const filterByPeriod = (events: HandballEvent[], period: PeriodFilter): HandballEvent[] => {
   if (period === 'full') return events;
   if (period === 'first') return events.filter((e) => e.min <= 30);
-  return events.filter((e) => e.min > 30);
+  if (period === 'second') return events.filter((e) => e.min > 30 && e.min <= 60);
+  return events.filter((e) => e.min > 60);
 };
 
 // ─── Shot type color map for the court/goal overlays ────────────────────
@@ -172,6 +173,7 @@ export const MatchAnalysisPage = ({ externalMatch, readonly: readonlyProp = fals
   }
 
   const allEvents = match.events;
+  const hasOvertimeEvents = allEvents.some((e) => e.min > 60);
   const periodEvents = filterByPeriod(allEvents, period);
 
   const effectiveFilter: MatchFilter = {
@@ -322,6 +324,9 @@ export const MatchAnalysisPage = ({ externalMatch, readonly: readonlyProp = fals
           <PeriodBtn label="⏱ Partido" active={period === 'full'} onClick={() => setPeriod('full')} />
           <PeriodBtn label="1er tiempo" active={period === 'first'} onClick={() => setPeriod('first')} />
           <PeriodBtn label="2do tiempo" active={period === 'second'} onClick={() => setPeriod('second')} />
+          {hasOvertimeEvents && (
+            <PeriodBtn label="Tiempo extra" active={period === 'overtime'} onClick={() => setPeriod('overtime')} />
+          )}
         </div>
       </div>
 

@@ -10,6 +10,8 @@ const REASON_LABEL: Record<TurnoverReasonKey, string> = {
   bad_reception: TURNOVER_REASONS.bad_reception.label,
   steps: TURNOVER_REASONS.steps.label,
   offensive_foul: TURNOVER_REASONS.offensive_foul.label,
+  line: TURNOVER_REASONS.line.label,
+  invasion: TURNOVER_REASONS.invasion.label,
   unknown: 'Sin especificar',
 };
 const REASON_ICON: Record<TurnoverReasonKey, string> = {
@@ -18,6 +20,8 @@ const REASON_ICON: Record<TurnoverReasonKey, string> = {
   bad_reception: TURNOVER_REASONS.bad_reception.icon,
   steps: TURNOVER_REASONS.steps.icon,
   offensive_foul: TURNOVER_REASONS.offensive_foul.icon,
+  line: TURNOVER_REASONS.line.icon,
+  invasion: TURNOVER_REASONS.invasion.icon,
   unknown: '❓',
 };
 
