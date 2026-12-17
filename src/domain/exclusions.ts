@@ -1,5 +1,5 @@
 import type { HandballEvent, Team } from './types';
-import type { ClockState } from './live';
+import { halfOffsetSec, type ClockState } from './live';
 
 /**
  * 🟨 Exclusiones — derivadas desde `liveEvents` + `liveClock`.
@@ -15,7 +15,7 @@ import type { ClockState } from './live';
  *     se congela — sin lógica extra.
  *   • Reload de la app reconstruye todo desde los eventos persistidos.
  *
- * Precisión: los eventos guardan `min` como entero (1..60). Aproximo el
+ * Precisión: los eventos guardan `min` como entero (1..70 con tiempo extra). Aproximo el
  * inicio de la exclusión como `(min - 1) * 60` segundos absolutos.
  * Error máximo ~59s (el evento pudo haber ocurrido al final del minuto).
  * Para precisión al segundo habría que agregar `clockSeconds` al evento.
@@ -40,7 +40,7 @@ export interface ActiveExclusion {
 
 /** Segundos absolutos totales del clock, sumando halves. */
 export const clockToAbsSec = (clock: ClockState): number =>
-  (clock.half === 2 ? 1800 : 0) + clock.seconds;
+  halfOffsetSec(clock.half) + clock.seconds;
 
 /** Instante aproximado (inicio del minuto) en que ocurrió un evento. */
 export const eventStartAbsSec = (event: HandballEvent): number =>

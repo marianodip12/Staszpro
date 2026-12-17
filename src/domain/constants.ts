@@ -75,10 +75,12 @@ export const TURNOVER_REASONS: Record<
   bad_reception:  { label: 'Mala recepción',  short: 'Recep.', icon: '🧤' },
   steps:          { label: 'Pasos',           short: 'Pasos', icon: '👟' },
   offensive_foul: { label: 'Falta en ataque', short: 'Falta', icon: '⚠️' },
+  line:           { label: 'Pisó la línea',   short: 'Línea', icon: '📏' },
+  invasion:       { label: 'Invasión',        short: 'Invas.', icon: '🚫' },
 };
 
 export const TURNOVER_REASON_ORDER: readonly TurnoverReason[] = [
-  'steal', 'bad_pass', 'bad_reception', 'steps', 'offensive_foul',
+  'steal', 'bad_pass', 'bad_reception', 'steps', 'offensive_foul', 'line', 'invasion',
 ] as const;
 
 // ─── Other catalogs ────────────────────────────────────────────────────

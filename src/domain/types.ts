@@ -68,7 +68,9 @@ export type TurnoverReason =
   | 'bad_pass'        // mal pase
   | 'bad_reception'   // mala recepción
   | 'steps'           // pasos / dobles
-  | 'offensive_foul'; // falta en ataque (carga)
+  | 'offensive_foul'  // falta en ataque (carga)
+  | 'line'            // pisó la línea (área de meta)
+  | 'invasion';       // invasión del área
 
 // ─── Person refs (embedded, denormalized in events) ───────────────────
 export interface PersonRef {
@@ -90,7 +92,7 @@ export interface LineupSnapshot {
 // This is the in-app shape. Mappers in events.ts convert DB rows to this.
 export interface HandballEvent {
   id: string;
-  min: number;                       // minute 1..60
+  min: number;                       // minute 1..60 (61..70 en tiempo extra)
   team: Team;
   type: EventType;
 

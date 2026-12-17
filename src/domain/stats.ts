@@ -255,7 +255,7 @@ export const buildScorers = (events: HandballEvent[]): ScorerStat[] => {
 export type TurnoverReasonKey = TurnoverReason | 'unknown';
 
 const EMPTY_REASONS = (): Record<TurnoverReasonKey, number> => ({
-  steal: 0, bad_pass: 0, bad_reception: 0, steps: 0, offensive_foul: 0, unknown: 0,
+  steal: 0, bad_pass: 0, bad_reception: 0, steps: 0, offensive_foul: 0, line: 0, invasion: 0, unknown: 0,
 });
 
 export interface TurnoverPlayerRow {

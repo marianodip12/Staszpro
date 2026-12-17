@@ -3,17 +3,38 @@ import type { CourtZoneId, EventType, GoalZoneId, HandballEvent, PersonRef, Play
 // ─── Clock ──────────────────────────────────────────────────────────────
 
 /**
- * In Argentine federation handball the match is 60 minutes, split in
- * two halves of 30. We store the clock as seconds elapsed since the
- * current half started. The minute (1..60) is always derived from
- * seconds + which half we're in.
+ * Argentine federation handball: 60 minutes in two halves of 30.
+ * Copa y Super 8, si el partido termina empatado, juegan un tiempo extra
+ * de dos periodos de 5 minutos cada uno (minutos 61..70).
+ *
+ * We store the clock as seconds elapsed since the current period started.
+ * The minute is always derived from seconds + which period we're in.
  */
-export type Half = 1 | 2;
+export type Half = 1 | 2 | 3 | 4;
+
+export const REGULATION_HALF_SEC = 30 * 60;
+export const OVERTIME_HALF_SEC = 5 * 60;
+
+/** Competiciones en las que, si hay empate, se juega tiempo extra. */
+export const OVERTIME_COMPETITIONS: readonly string[] = ['Copa', 'Super 8'];
+
+export const supportsOvertime = (competition: string | null | undefined): boolean =>
+  !!competition && OVERTIME_COMPETITIONS.includes(competition);
+
+/** Duración de un periodo en segundos. Periodos 3 y 4 = tiempo extra. */
+export const halfDurationSec = (half: Half): number =>
+  half <= 2 ? REGULATION_HALF_SEC : OVERTIME_HALF_SEC;
+
+/** Minutos acumulados antes de cada periodo (1T=0, 2T=30, TE1=60, TE2=65). */
+const HALF_MINUTE_OFFSET: Record<Half, number> = { 1: 0, 2: 30, 3: 60, 4: 65 };
+
+/** Segundos absolutos desde el inicio del partido en que arranca un periodo. */
+export const halfOffsetSec = (half: Half): number => HALF_MINUTE_OFFSET[half] * 60;
 
 export interface ClockState {
   /** Seconds elapsed within the current half. */
   seconds: number;
-  /** Which half: 1 or 2. */
+  /** Periodo: 1 y 2 = tiempos reglamentarios, 3 y 4 = tiempo extra. */
   half: Half;
   /** True if the clock is currently ticking. */
   running: boolean;
@@ -26,7 +47,8 @@ export const INITIAL_CLOCK: ClockState = {
 };
 
 /**
- * Resolve the current minute (1..60) for an event at the given clock state.
+ * Resolve the current minute for an event at the given clock state.
+ * Rango: 1..60 en tiempo reglamentario, 61..70 en tiempo extra.
  *
  * Minute 0 doesn't exist in handball scoring — we always round UP so
  * anything during the first minute is minute 1. If you stop the clock
@@ -34,25 +56,25 @@ export const INITIAL_CLOCK: ClockState = {
  */
 export const clockToMinute = (clock: ClockState): number => {
   const minuteInHalf = clock.seconds === 0 ? 0 : Math.ceil(clock.seconds / 60);
-  return clock.half === 1 ? minuteInHalf : 30 + minuteInHalf;
+  return HALF_MINUTE_OFFSET[clock.half] + minuteInHalf;
 };
 
 /**
  * Tick the clock forward N seconds (from a setInterval or similar).
- * Clamps at 30*60 = 1800s per half — we don't advance past end of half.
+ * Clamps at the end of the current period — we don't advance past it.
  */
 export const tickClock = (clock: ClockState, deltaSeconds: number): ClockState => {
   if (!clock.running) return clock;
   const next = clock.seconds + deltaSeconds;
-  return { ...clock, seconds: Math.min(next, 30 * 60) };
+  return { ...clock, seconds: Math.min(next, halfDurationSec(clock.half)) };
 };
 
 /**
- * Adjust the clock manually (for corrections). Clamps to [0, 1800].
+ * Adjust the clock manually (for corrections). Clamps to [0, duración del periodo].
  */
 export const adjustClock = (clock: ClockState, deltaSeconds: number): ClockState => {
   const next = clock.seconds + deltaSeconds;
-  return { ...clock, seconds: Math.max(0, Math.min(next, 30 * 60)) };
+  return { ...clock, seconds: Math.max(0, Math.min(next, halfDurationSec(clock.half))) };
 };
 
 /**
@@ -60,7 +82,7 @@ export const adjustClock = (clock: ClockState, deltaSeconds: number): ClockState
  */
 export const setClockSeconds = (clock: ClockState, seconds: number): ClockState => ({
   ...clock,
-  seconds: Math.max(0, Math.min(seconds, 30 * 60)),
+  seconds: Math.max(0, Math.min(seconds, halfDurationSec(clock.half))),
 });
 
 // ─── Event draft ────────────────────────────────────────────────────────

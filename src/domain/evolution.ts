@@ -9,7 +9,7 @@ import type { HandballEvent, MatchSummary, Team } from './types';
 // ─── Score timeline within one match ───────────────────────────────────
 
 export interface ScorePoint {
-  minute: number;    // 0..60
+  minute: number;    // 0..60 (hasta 70 si hubo tiempo extra)
   home: number;
   away: number;
   diff: number;      // home - away
@@ -101,14 +101,17 @@ export const keyMoments = (events: HandballEvent[]): MomentumSnapshot[] => {
   const t = scoreTimeline(events);
   const at = (min: number): ScorePoint =>
     t.find((p) => p.minute === min) ?? t[t.length - 1];
-  const mins = [15, 30, 45, 60];
+  // Con tiempo extra (eventos > 60') se agrega el cierre del tiempo extra.
+  const hasOvertime = events.some((e) => e.min > 60);
+  const mins = hasOvertime ? [15, 30, 45, 60, 70] : [15, 30, 45, 60];
   return mins.map((m) => {
     const p = at(m);
     const label =
       m === 15 ? 'Min 15' :
       m === 30 ? 'Descanso' :
       m === 45 ? 'Min 45' :
-                 'Final';
+      m === 60 ? 'Final' :
+                 'Final TE';
     return { minute: m, label, home: p.home, away: p.away, diff: p.diff };
   });
 };
