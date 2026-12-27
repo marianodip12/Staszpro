@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { usePlan, type Plan } from '@/lib/use-plan';
+import { promoCtaLabel, usePlan, type Plan } from '@/lib/use-plan';
 import { useProfileType } from '@/lib/use-profile-type';
 import { cn } from '@/lib/cn';
 import { CheckoutDialog, type CheckoutPlan } from './checkout-dialog';
@@ -26,7 +26,7 @@ export const PlansPage = () => {
   const promoEnd = betaActive && betaUntil
     ? betaUntil.toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })
     : null;
-  const promoCta = promoEnd ? `Incluido en tu promo hasta el ${promoEnd}` : null;
+  const promoCta = promoEnd ? (promoCtaLabel() ?? `Incluido en tu promo hasta el ${promoEnd}`) : null;
 
   const handleSelectPlan = (plan: Plan) => {
     if (plan === 'elite') {

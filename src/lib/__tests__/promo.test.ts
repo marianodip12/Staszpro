@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../supabase', () => ({ supabase: {} }));
-import { promoUntilFor, PROMO_START } from '../use-plan';
+import { promoCtaLabel, promoUntilFor, PROMO_START } from '../use-plan';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -22,5 +22,16 @@ describe('promoUntilFor', () => {
   it('sin fecha: sin promo', () => {
     expect(promoUntilFor(undefined)).toBeNull();
     expect(promoUntilFor('no-es-fecha')).toBeNull();
+  });
+});
+
+describe('promoCtaLabel', () => {
+  it('antes del cierre muestra el texto de la promo', () => {
+    expect(promoCtaLabel(new Date('2026-12-28T12:00:00-03:00').getTime()))
+      .toBe('Gratis por 30 días · hasta el 31/12');
+  });
+
+  it('después del 31/12 23:59 ART devuelve null', () => {
+    expect(promoCtaLabel(new Date('2027-01-01T00:00:01-03:00').getTime())).toBeNull();
   });
 });

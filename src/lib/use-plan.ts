@@ -18,6 +18,18 @@ export const PROMO_START = new Date('2026-12-27T00:00:00-03:00');
 export const PROMO_SIGNUP_END = new Date('2026-12-31T23:59:59-03:00');
 export const PROMO_DAYS = 30;
 
+/**
+ * Texto de los botones de planes pagos mientras todavía se puede entrar a la
+ * promo (hasta PROMO_SIGNUP_END). Después devuelve null.
+ */
+export const promoCtaLabel = (now: number = Date.now()): string | null => {
+  if (now > PROMO_SIGNUP_END.getTime()) return null;
+  const end = PROMO_SIGNUP_END.toLocaleDateString('es-AR', {
+    day: 'numeric', month: 'numeric', timeZone: 'America/Argentina/Buenos_Aires',
+  });
+  return `Gratis por ${PROMO_DAYS} días · hasta el ${end}`;
+};
+
 /** Fin de la promo para un usuario según su fecha de alta, o null si no aplica. */
 export const promoUntilFor = (createdAt: string | undefined | null): Date | null => {
   if (!createdAt) return null;
