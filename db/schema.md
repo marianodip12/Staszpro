@@ -69,3 +69,5 @@ Migraciones versionadas desde 2026-12-27 en `db/migrations/`.
 - Bucket `match-videos` (público para reproducir por URL). Listar/subir/
   reemplazar/borrar solo en la carpeta propia (`<uid>/...`); admin puede
   listar todo. Ver `migrations/20261227_videos_solo_dueno.sql`.
+- Lo compartido por link (`video_events`, `video_players`) solo se publica si
+  es del mismo dueño del video compartido (`20261227_video_players_share_dueno.sql`).
