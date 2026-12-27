@@ -10,7 +10,7 @@ const WA_NUMBER = '541126647764';
 type BillingCycle = 'monthly' | 'annual';
 
 export const PlansPage = () => {
-  const { plan: currentPlan, matchCount, matchLimit, loading, betaActive } = usePlan();
+  const { plan: currentPlan, matchCount, matchLimit, loading, betaActive, betaUntil } = usePlan();
   const { isPlayer: profileIsPlayer } = useProfileType();
   const [cycle, setCycle] = useState<BillingCycle>('annual');
   const [checkoutPlan, setCheckoutPlan] = useState<CheckoutPlan | null>(null);
@@ -21,16 +21,21 @@ export const PlansPage = () => {
   );
   const isPlayer = audience === 'player';
 
+  // ⚠️ PROMO: mientras dure la promo de 30 días todos los planes pagos están
+  // incluidos, así que sus botones quedan deshabilitados con este texto.
+  const promoEnd = betaActive && betaUntil
+    ? betaUntil.toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })
+    : null;
+  const promoCta = promoEnd ? `Incluido en tu promo hasta el ${promoEnd}` : null;
+
   const handleSelectPlan = (plan: Plan) => {
-    // ⚠️ PROMO: pagos bloqueados mientras dure la promo de 30 días. Todos los
-    // planes están desbloqueados gratis; ofrecemos donar en su lugar.
-    if (betaActive) {
-      setDonateOpen(true);
-      return;
-    }
     if (plan === 'elite') {
       const msg = encodeURIComponent('Hola, me interesa el plan Elite de StatzPro. ¿Podemos charlar?');
       window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`, '_blank');
+      return;
+    }
+    if (betaActive) {
+      setDonateOpen(true);
       return;
     }
     if (plan === 'free') return;
@@ -50,7 +55,15 @@ export const PlansPage = () => {
             ? '10 partidos gratis para probar tus estadísticas personales. Pasate a Pro cuando quieras análisis ilimitado.'
             : '10 partidos gratis para probar la app. Pasate a Pro o Club cuando quieras más análisis.'}
         </p>
-        {currentPlan === 'free' && !loading && (
+        {promoEnd && (
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/40 text-xs">
+            <span>🎁</span>
+            <span className="text-fg">
+              Promo activa: tenés todos los planes gratis hasta el {promoEnd}
+            </span>
+          </div>
+        )}
+        {!promoEnd && currentPlan === 'free' && !loading && (
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-yellow-500/10 border border-yellow-500/30 text-xs">
             <span className="text-yellow-400">⚠</span>
             <span className="text-yellow-300">
@@ -204,8 +217,8 @@ export const PlansPage = () => {
             { text: 'Exportar PDF', highlight: false },
             { text: 'Compartir análisis', highlight: false },
           ]}
-          ctaLabel={currentPlan === 'pro' ? 'Plan actual' : 'Probar 7 días gratis'}
-          ctaDisabled={currentPlan === 'pro'}
+          ctaLabel={promoCta ?? (currentPlan === 'pro' ? 'Plan actual' : 'Probar 7 días gratis')}
+          ctaDisabled={promoCta !== null || currentPlan === 'pro'}
           onClick={() => handleSelectPlan('pro')}
           isCurrent={currentPlan === 'pro'}
           recommended
@@ -232,8 +245,8 @@ export const PlansPage = () => {
                 { text: 'Modo Super completo en vivo', highlight: 'good' },
                 { text: 'Línea temporal + gráfico de score', highlight: 'good' },
               ]}
-              ctaLabel={currentPlan === 'pro_plus' ? 'Plan actual' : 'Probar 7 días gratis'}
-              ctaDisabled={currentPlan === 'pro_plus'}
+              ctaLabel={promoCta ?? (currentPlan === 'pro_plus' ? 'Plan actual' : 'Probar 7 días gratis')}
+              ctaDisabled={promoCta !== null || currentPlan === 'pro_plus'}
               onClick={() => handleSelectPlan('pro_plus')}
               isCurrent={currentPlan === 'pro_plus'}
             />
@@ -258,8 +271,8 @@ export const PlansPage = () => {
                 { text: 'Vista de arquero avanzada', highlight: false },
                 { text: 'Soporte WhatsApp', highlight: false },
               ]}
-              ctaLabel={currentPlan === 'club' ? 'Plan actual' : 'Probar 14 días gratis'}
-              ctaDisabled={currentPlan === 'club'}
+              ctaLabel={promoCta ?? (currentPlan === 'club' ? 'Plan actual' : 'Probar 14 días gratis')}
+              ctaDisabled={promoCta !== null || currentPlan === 'club'}
               onClick={() => handleSelectPlan('club')}
               isCurrent={currentPlan === 'club'}
               starred
@@ -287,7 +300,7 @@ export const PlansPage = () => {
               ]}
               ctaLabel="Hablemos por WhatsApp"
               onClick={() => handleSelectPlan('elite')}
-              isCurrent={currentPlan === 'elite'}
+              isCurrent={currentPlan === 'elite' && promoCta === null}
               isElite
             />
           </>
