@@ -7,11 +7,47 @@ import {
   adminDeleteSlot,
   adminListSlots,
   adminUpdateBooking,
+  adminListRequests,
+  adminUpdateRequest,
+  whatsappUrl,
   formatSlotDay,
   formatSlotTime,
   groupByDay,
   type AdminTrainingSlot,
+  type AdminTrainingRequest,
+  type TrainingRequestStatus,
 } from '@/lib/training-api';
+
+const REQUEST_STATUS: Record<TrainingRequestStatus, { label: string; cls: string }> = {
+  pending:   { label: 'Pendiente',  cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+  contacted: { label: 'Contactado', cls: 'bg-blue-500/15 text-blue-300 border-blue-500/40' },
+  done:      { label: 'Realizada',  cls: 'bg-green-500/15 text-green-300 border-green-500/40' },
+  dismissed: { label: 'Descartada', cls: 'bg-surface-2 text-muted-fg border-border' },
+};
+
+const WA_GREETING = 'Hola! Te escribo de StatzPro por la capacitación 1 a 1 que pediste.';
+
+/** Nombre · club · email, con lo que haya. */
+const Contact = ({ name, club, email, phone }: {
+  name: string | null; club: string | null; email: string | null; phone: string | null;
+}) => (
+  <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs">
+    {name && <span className="font-semibold text-fg">{name}</span>}
+    {club && <span className="text-muted-fg">🏟️ {club}</span>}
+    {email && <span className="text-muted-fg truncate">{email}</span>}
+    {phone && (
+      <a
+        href={whatsappUrl(phone, WA_GREETING)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#25D366]/15 border border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366]/25"
+        title="Abrir WhatsApp"
+      >
+        📱 {phone}
+      </a>
+    )}
+  </div>
+);
 
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
@@ -49,12 +85,15 @@ export const AdminTrainingPanel = () => {
 
   // Links de videollamada en edición, por booking_id
   const [links, setLinks] = useState<Record<string, string>>({});
+  const [requests, setRequests] = useState<AdminTrainingRequest[]>([]);
+  const [showClosed, setShowClosed] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const data = await adminListSlots();
+      const [data, reqs] = await Promise.all([adminListSlots(), adminListRequests()]);
       setSlots(data);
+      setRequests(reqs);
       setLinks(Object.fromEntries(
         data.filter((s) => s.booking_id).map((s) => [s.booking_id as string, s.meeting_url ?? '']),
       ));
@@ -69,6 +108,8 @@ export const AdminTrainingPanel = () => {
 
   const days = useMemo(() => groupByDay(slots), [slots]);
   const bookedCount = slots.filter((s) => s.status === 'booked').length;
+  const openRequests = requests.filter((r) => r.status === 'pending' || r.status === 'contacted');
+  const visibleRequests = showClosed ? requests : openRequests;
 
   const run = async (fn: () => Promise<void>) => {
     setError(null);
@@ -105,6 +146,74 @@ export const AdminTrainingPanel = () => {
       {error && (
         <div className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>
       )}
+
+      {/* Solicitudes */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h3 className="text-sm font-semibold">
+            📲 Solicitudes
+            {openRequests.length > 0 && (
+              <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold">
+                {openRequests.length}
+              </span>
+            )}
+          </h3>
+          <label className="text-[11px] text-muted-fg flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+            Ver también realizadas y descartadas
+          </label>
+        </div>
+        <p className="text-[11px] text-muted-fg">
+          Entrenadores que dejaron su número para coordinar una capacitación sin elegir turno.
+        </p>
+        {visibleRequests.length === 0 ? (
+          <div className="py-6 text-center text-sm text-muted-fg rounded-lg border border-dashed border-border">
+            No hay solicitudes {showClosed ? '' : 'abiertas'}.
+          </div>
+        ) : (
+          <ul className="rounded-lg border border-border divide-y divide-border/60">
+            {visibleRequests.map((r) => (
+              <li key={r.id} className="px-3 py-2.5 space-y-1.5 text-sm">
+                <div className="flex items-start gap-2 flex-wrap">
+                  <span className={cn('text-[10px] px-2 py-0.5 rounded border', REQUEST_STATUS[r.status].cls)}>
+                    {REQUEST_STATUS[r.status].label}
+                  </span>
+                  <span className="text-[11px] text-muted-fg">
+                    {new Date(r.created_at).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                  <div className="ml-auto flex gap-1.5 flex-wrap">
+                    {r.status === 'pending' && (
+                      <Button size="sm" variant="secondary" onClick={() => run(() => adminUpdateRequest(r.id, 'contacted'))}>
+                        Contactado
+                      </Button>
+                    )}
+                    {(r.status === 'pending' || r.status === 'contacted') && (
+                      <>
+                        <Button size="sm" variant="secondary" onClick={() => run(() => adminUpdateRequest(r.id, 'done'))}>
+                          ✓ Realizada
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => run(() => adminUpdateRequest(r.id, 'dismissed'))}>
+                          Descartar
+                        </Button>
+                      </>
+                    )}
+                    {(r.status === 'done' || r.status === 'dismissed') && (
+                      <Button size="sm" variant="ghost" onClick={() => run(() => adminUpdateRequest(r.id, 'pending'))}>
+                        Reabrir
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <Contact name={r.full_name} club={r.club_name} email={r.user_email} phone={r.phone} />
+                {r.availability && <p className="text-xs text-muted-fg">🕒 Puede: <span className="text-fg">{r.availability}</span></p>}
+                {r.topic && <p className="text-xs text-muted-fg">Tema: <span className="text-fg">{r.topic}</span></p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <h3 className="text-sm font-semibold pt-2">📅 Turnos</h3>
 
       {/* Alta de turnos */}
       <div className="rounded-lg border border-border bg-surface-2/40 p-3 grid gap-3 md:grid-cols-6 items-end">
@@ -167,7 +276,6 @@ export const AdminTrainingPanel = () => {
                         ) : (
                           <span className="text-[10px] px-2 py-0.5 rounded border border-border text-muted-fg">Libre</span>
                         )}
-                        {s.user_email && <span className="text-xs truncate">{s.user_email}</span>}
                         <div className="ml-auto flex gap-1.5">
                           {s.booking_id && s.status === 'booked' && (
                             <>
@@ -196,6 +304,9 @@ export const AdminTrainingPanel = () => {
                           </Button>
                         </div>
                       </div>
+                      {s.booking_id && (
+                        <Contact name={s.full_name} club={s.club_name} email={s.user_email} phone={s.phone} />
+                      )}
                       {s.topic && <p className="text-xs text-muted-fg">Tema: <span className="text-fg">{s.topic}</span></p>}
                       {s.note && !s.booking_id && <p className="text-[11px] text-muted-fg">{s.note}</p>}
                       {s.booking_id && s.status === 'booked' && (
