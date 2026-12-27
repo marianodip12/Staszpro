@@ -13,7 +13,7 @@ interface BetaBannerProps {
 }
 
 /**
- * Banner global que comunica el modo beta. Aparece cuando `betaActive` es true.
+ * Banner global que comunica la promo de 30 días. Aparece cuando `betaActive` es true.
  * Es dismissible — al cerrar guarda timestamp en localStorage. Reaparece a las 24h
  * para que no se olvide que la beta tiene fecha de vencimiento.
  */
@@ -64,12 +64,14 @@ export const BetaBanner = ({ sticky = false, className }: BetaBannerProps) => {
     >
       <span
         className="px-2 py-0.5 rounded bg-primary/30 text-[10px] font-bold uppercase tracking-wider text-primary shrink-0"
-        aria-label="Modo beta"
+        aria-label="Promo"
       >
-        BETA
+        🎁 PROMO
       </span>
       <p className="flex-1 leading-snug text-fg">
-        Estás usando StatzPro v11.1 en beta · <span className="text-muted-fg">Todas las features pagas están desbloqueadas por {days} días más</span>
+        Todos los planes gratis por 30 días · <span className="text-muted-fg">
+          {days === 1 ? 'Te queda 1 día' : `Te quedan ${days} días`} con todas las features pagas desbloqueadas
+        </span>
       </p>
       <button
         type="button"

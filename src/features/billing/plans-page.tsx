@@ -22,7 +22,7 @@ export const PlansPage = () => {
   const isPlayer = audience === 'player';
 
   const handleSelectPlan = (plan: Plan) => {
-    // ⚠️ BETA: pagos bloqueados hasta el fin de la beta (30/8). Todos los
+    // ⚠️ PROMO: pagos bloqueados mientras dure la promo de 30 días. Todos los
     // planes están desbloqueados gratis; ofrecemos donar en su lugar.
     if (betaActive) {
       setDonateOpen(true);

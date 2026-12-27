@@ -42,7 +42,7 @@ export const ProGate = ({
   }
 
   // El plan determina el acceso. El admin que se setea como Free ve como Free.
-  // Durante la beta, betaActive desbloquea todo.
+  // Durante la promo, betaActive desbloquea todo.
   const hasAccess = requires === 'club'
     ? hasVideoAndAI({ plan, betaActive })
     : hasCompleteMode({ plan, betaActive });
