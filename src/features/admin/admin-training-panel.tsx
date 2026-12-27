@@ -3,102 +3,58 @@ import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import {
-  adminCreateSlots,
-  adminDeleteSlot,
-  adminListSlots,
-  adminUpdateBooking,
   adminListRequests,
   adminUpdateRequest,
+  formatDay,
+  formatTime,
+  isHttpUrl,
+  toLocalInput,
   whatsappUrl,
-  formatSlotDay,
-  formatSlotTime,
-  groupByDay,
-  type AdminTrainingSlot,
   type AdminTrainingRequest,
   type TrainingRequestStatus,
 } from '@/lib/training-api';
 
-const REQUEST_STATUS: Record<TrainingRequestStatus, { label: string; cls: string }> = {
-  pending:   { label: 'Pendiente',  cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+const STATUS: Record<TrainingRequestStatus, { label: string; cls: string }> = {
+  pending:   { label: 'Nueva',      cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
   contacted: { label: 'Contactado', cls: 'bg-blue-500/15 text-blue-300 border-blue-500/40' },
+  scheduled: { label: 'Agendada',   cls: 'bg-primary/15 text-primary border-primary/40' },
   done:      { label: 'Realizada',  cls: 'bg-green-500/15 text-green-300 border-green-500/40' },
   dismissed: { label: 'Descartada', cls: 'bg-surface-2 text-muted-fg border-border' },
+  cancelled: { label: 'Cancelada por el usuario', cls: 'bg-surface-2 text-muted-fg border-border' },
 };
 
-const WA_GREETING = 'Hola! Te escribo de StatzPro por la capacitación 1 a 1 que pediste.';
+type View = 'open' | 'scheduled' | 'history';
 
-/** Nombre · club · email, con lo que haya. */
-const Contact = ({ name, club, email, phone }: {
-  name: string | null; club: string | null; email: string | null; phone: string | null;
-}) => (
-  <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs">
-    {name && <span className="font-semibold text-fg">{name}</span>}
-    {club && <span className="text-muted-fg">🏟️ {club}</span>}
-    {email && <span className="text-muted-fg truncate">{email}</span>}
-    {phone && (
-      <a
-        href={whatsappUrl(phone, WA_GREETING)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#25D366]/15 border border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366]/25"
-        title="Abrir WhatsApp"
-      >
-        📱 {phone}
-      </a>
-    )}
-  </div>
-);
-
-const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
-
-/** Convierte fecha (YYYY-MM-DD) + horarios ("10:00, 18:30") + semanas en Dates locales. */
-const buildStarts = (date: string, times: string, weeks: number): Date[] | string => {
-  if (!date) return 'Elegí una fecha';
-  const parts = times.split(/[,\s]+/).filter(Boolean);
-  if (parts.length === 0) return 'Cargá al menos un horario';
-  const bad = parts.find((t) => !TIME_RE.test(t));
-  if (bad) return `Horario inválido: "${bad}" (usá HH:MM)`;
-  const [y, m, d] = date.split('-').map(Number);
-  const out: Date[] = [];
-  for (let w = 0; w <= weeks; w++) {
-    for (const t of parts) {
-      const [hh, mm] = t.split(':').map(Number);
-      out.push(new Date(y, m - 1, d + w * 7, hh, mm));
-    }
-  }
-  if (out.some((s) => s.getTime() <= Date.now())) return 'Hay horarios en el pasado';
-  return out;
+const VIEW_STATUSES: Record<View, TrainingRequestStatus[]> = {
+  open: ['pending', 'contacted'],
+  scheduled: ['scheduled'],
+  history: ['done', 'dismissed', 'cancelled'],
 };
+
+const WA_GREETING = 'Hola! Te escribo de StatzPro por la capacitación 1 a 1 que pediste. ¿Cuándo te queda cómodo?';
+
+const confirmationText = (r: AdminTrainingRequest): string => {
+  const when = r.scheduled_at ? `${formatDay(r.scheduled_at)} a las ${formatTime(r.scheduled_at)} hs` : '';
+  const link = isHttpUrl(r.meeting_url) ? `\nLink: ${r.meeting_url}` : '';
+  return `Hola! Te confirmo la capacitación de StatzPro: ${when}.${link}\nTambién lo ves en la app, en Capacitación 1 a 1.`;
+};
+
+interface ScheduleDraft { when: string; duration: number; link: string }
 
 export const AdminTrainingPanel = () => {
-  const [slots, setSlots] = useState<AdminTrainingSlot[]>([]);
+  const [requests, setRequests] = useState<AdminTrainingRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  // Form de alta
-  const [date, setDate] = useState('');
-  const [times, setTimes] = useState('');
-  const [duration, setDuration] = useState(45);
-  const [weeks, setWeeks] = useState(0);
-  const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  // Links de videollamada en edición, por booking_id
-  const [links, setLinks] = useState<Record<string, string>>({});
-  const [requests, setRequests] = useState<AdminTrainingRequest[]>([]);
-  const [showClosed, setShowClosed] = useState(false);
+  const [view, setView] = useState<View>('open');
+  // Formulario de agendado abierto, por id de solicitud
+  const [drafts, setDrafts] = useState<Record<string, ScheduleDraft>>({});
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [data, reqs] = await Promise.all([adminListSlots(), adminListRequests()]);
-      setSlots(data);
-      setRequests(reqs);
-      setLinks(Object.fromEntries(
-        data.filter((s) => s.booking_id).map((s) => [s.booking_id as string, s.meeting_url ?? '']),
-      ));
+      setRequests(await adminListRequests());
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudieron cargar los turnos');
+      setError(e instanceof Error ? e.message : 'No se pudieron cargar las solicitudes');
     } finally {
       setLoading(false);
     }
@@ -106,10 +62,16 @@ export const AdminTrainingPanel = () => {
 
   useEffect(() => { void load(); }, [load]);
 
-  const days = useMemo(() => groupByDay(slots), [slots]);
-  const bookedCount = slots.filter((s) => s.status === 'booked').length;
-  const openRequests = requests.filter((r) => r.status === 'pending' || r.status === 'contacted');
-  const visibleRequests = showClosed ? requests : openRequests;
+  const counts = useMemo(() => {
+    const c: Record<View, number> = { open: 0, scheduled: 0, history: 0 };
+    for (const r of requests) {
+      for (const v of Object.keys(VIEW_STATUSES) as View[]) {
+        if (VIEW_STATUSES[v].includes(r.status)) c[v]++;
+      }
+    }
+    return c;
+  }, [requests]);
+  const visible = requests.filter((r) => VIEW_STATUSES[view].includes(r.status));
 
   const run = async (fn: () => Promise<void>) => {
     setError(null);
@@ -121,25 +83,39 @@ export const AdminTrainingPanel = () => {
     }
   };
 
-  const handleCreate = async () => {
-    const starts = buildStarts(date, times, weeks);
-    if (typeof starts === 'string') { setError(starts); return; }
-    setSaving(true);
-    await run(async () => {
-      await adminCreateSlots(starts, duration, note);
-      setTimes('');
-      setNote('');
+  const openDraft = (r: AdminTrainingRequest) =>
+    setDrafts((d) => ({
+      ...d,
+      [r.id]: { when: toLocalInput(r.scheduled_at), duration: r.duration_min || 45, link: r.meeting_url ?? '' },
+    }));
+  const closeDraft = (id: string) =>
+    setDrafts((d) => { const n = { ...d }; delete n[id]; return n; });
+
+  const saveSchedule = (r: AdminTrainingRequest) => {
+    const d = drafts[r.id];
+    if (!d?.when) { setError('Elegí fecha y hora'); return; }
+    const date = new Date(d.when);
+    if (Number.isNaN(date.getTime())) { setError('Fecha inválida'); return; }
+    const link = d.link.trim();
+    if (link && !isHttpUrl(link)) { setError('El link tiene que empezar con https://'); return; }
+    void run(async () => {
+      await adminUpdateRequest(r.id, {
+        status: 'scheduled',
+        scheduled_at: date.toISOString(),
+        duration_min: Math.max(15, Math.min(180, d.duration || 45)),
+        meeting_url: link || null,
+      });
+      closeDraft(r.id);
     });
-    setSaving(false);
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div>
         <h2 className="text-sm font-semibold">🎓 Capacitaciones 1 a 1</h2>
         <p className="text-xs text-muted-fg">
-          Cargá los turnos disponibles; los usuarios los reservan desde “Capacitación”.
-          {bookedCount > 0 && <> · <span className="text-primary">{bookedCount} reservada{bookedCount === 1 ? '' : 's'}</span></>}
+          Los entrenadores piden la capacitación desde la app con su número; vos los contactás y la agendás acá.
+          Al agendarla, el entrenador ve la fecha y el link en su pantalla.
         </p>
       </div>
 
@@ -147,194 +123,169 @@ export const AdminTrainingPanel = () => {
         <div className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>
       )}
 
-      {/* Solicitudes */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <h3 className="text-sm font-semibold">
-            📲 Solicitudes
-            {openRequests.length > 0 && (
-              <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold">
-                {openRequests.length}
+      <div className="flex gap-1 rounded-lg border border-border bg-surface-2/40 p-1 w-fit flex-wrap">
+        {([
+          ['open', '📲 Por agendar'],
+          ['scheduled', '📅 Agendadas'],
+          ['history', '🗂️ Historial'],
+        ] as [View, string][]).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setView(v)}
+            className={cn(
+              'px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
+              view === v ? 'bg-primary/15 text-primary border border-primary/40' : 'text-muted-fg hover:text-fg',
+            )}
+          >
+            {label}
+            {counts[v] > 0 && (
+              <span className={cn(
+                'ml-1.5 text-[9px] px-1.5 py-0.5 rounded-full font-bold',
+                v === 'open' ? 'bg-amber-500 text-white' : 'bg-surface-2 text-muted-fg',
+              )}>
+                {counts[v]}
               </span>
             )}
-          </h3>
-          <label className="text-[11px] text-muted-fg flex items-center gap-1.5 cursor-pointer">
-            <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-            Ver también realizadas y descartadas
-          </label>
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="py-8 text-center text-sm text-muted-fg">Cargando…</div>
+      ) : visible.length === 0 ? (
+        <div className="py-8 text-center text-sm text-muted-fg rounded-lg border border-dashed border-border">
+          {view === 'open' ? 'No hay solicitudes por agendar.' : view === 'scheduled' ? 'No hay capacitaciones agendadas.' : 'Sin historial todavía.'}
         </div>
-        <p className="text-[11px] text-muted-fg">
-          Entrenadores que dejaron su número para coordinar una capacitación sin elegir turno.
-        </p>
-        {visibleRequests.length === 0 ? (
-          <div className="py-6 text-center text-sm text-muted-fg rounded-lg border border-dashed border-border">
-            No hay solicitudes {showClosed ? '' : 'abiertas'}.
-          </div>
-        ) : (
-          <ul className="rounded-lg border border-border divide-y divide-border/60">
-            {visibleRequests.map((r) => (
-              <li key={r.id} className="px-3 py-2.5 space-y-1.5 text-sm">
-                <div className="flex items-start gap-2 flex-wrap">
-                  <span className={cn('text-[10px] px-2 py-0.5 rounded border', REQUEST_STATUS[r.status].cls)}>
-                    {REQUEST_STATUS[r.status].label}
+      ) : (
+        <ul className="space-y-2">
+          {visible.map((r) => {
+            const draft = drafts[r.id];
+            const isOpen = r.status === 'pending' || r.status === 'contacted';
+            const past = r.scheduled_at ? new Date(r.scheduled_at).getTime() < Date.now() : false;
+            return (
+              <li key={r.id} className="rounded-lg border border-border bg-surface-2/30 px-3 py-3 space-y-2 text-sm">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={cn('text-[10px] px-2 py-0.5 rounded border', STATUS[r.status].cls)}>
+                    {STATUS[r.status].label}
                   </span>
                   <span className="text-[11px] text-muted-fg">
-                    {new Date(r.created_at).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    Pedida el {new Date(r.created_at).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                   </span>
-                  <div className="ml-auto flex gap-1.5 flex-wrap">
+                </div>
+
+                {/* Contacto */}
+                <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs">
+                  {r.full_name && <span className="font-semibold text-fg">{r.full_name}</span>}
+                  {r.club_name && <span className="text-muted-fg">🏟️ {r.club_name}</span>}
+                  {r.user_email && <span className="text-muted-fg truncate">{r.user_email}</span>}
+                  <a
+                    href={whatsappUrl(r.phone, WA_GREETING)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#25D366]/15 border border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366]/25"
+                    title="Abrir WhatsApp"
+                  >
+                    📱 {r.phone}
+                  </a>
+                </div>
+                {r.availability && <p className="text-xs text-muted-fg">🕒 Puede: <span className="text-fg">{r.availability}</span></p>}
+                {r.topic && <p className="text-xs text-muted-fg">Tema: <span className="text-fg">{r.topic}</span></p>}
+
+                {/* Agendada */}
+                {r.status === 'scheduled' && r.scheduled_at && !draft && (
+                  <div className={cn('rounded-md border px-3 py-2 text-xs space-y-1', past ? 'border-amber-500/40 bg-amber-500/10' : 'border-primary/40 bg-primary/10')}>
+                    <div>
+                      📅 <span className="font-semibold capitalize">{formatDay(r.scheduled_at)}</span> · {formatTime(r.scheduled_at)} hs · {r.duration_min} min
+                      {past && <span className="text-amber-300"> · ya pasó: marcala como realizada</span>}
+                    </div>
+                    {isHttpUrl(r.meeting_url)
+                      ? <a href={r.meeting_url} target="_blank" rel="noopener noreferrer" className="text-primary underline break-all">{r.meeting_url}</a>
+                      : <span className="text-muted-fg">Sin link de videollamada</span>}
+                  </div>
+                )}
+
+                {/* Formulario de agendado */}
+                {draft && (
+                  <div className="rounded-md border border-border bg-surface p-3 grid gap-3 md:grid-cols-4 items-end">
+                    <div className="space-y-1 md:col-span-1">
+                      <Label htmlFor={`when-${r.id}`}>Fecha y hora</Label>
+                      <Input
+                        id={`when-${r.id}`} type="datetime-local" value={draft.when}
+                        onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: { ...draft, when: e.target.value } }))}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor={`dur-${r.id}`}>Duración (min)</Label>
+                      <Input
+                        id={`dur-${r.id}`} type="number" min={15} max={180} step={15} value={draft.duration}
+                        onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: { ...draft, duration: Number(e.target.value) || 45 } }))}
+                      />
+                    </div>
+                    <div className="space-y-1 md:col-span-2">
+                      <Label htmlFor={`link-${r.id}`}>Link de videollamada (opcional)</Label>
+                      <Input
+                        id={`link-${r.id}`} value={draft.link} placeholder="https://meet.google.com/…"
+                        onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: { ...draft, link: e.target.value } }))}
+                      />
+                    </div>
+                    <div className="md:col-span-4 flex gap-2">
+                      <Button size="sm" onClick={() => saveSchedule(r)}>Guardar agenda</Button>
+                      <Button size="sm" variant="ghost" onClick={() => closeDraft(r.id)}>Cancelar</Button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Acciones */}
+                {!draft && (
+                  <div className="flex gap-1.5 flex-wrap pt-1">
+                    {isOpen && (
+                      <Button size="sm" onClick={() => openDraft(r)}>📅 Agendar</Button>
+                    )}
                     {r.status === 'pending' && (
-                      <Button size="sm" variant="secondary" onClick={() => run(() => adminUpdateRequest(r.id, 'contacted'))}>
-                        Contactado
+                      <Button size="sm" variant="secondary" onClick={() => run(() => adminUpdateRequest(r.id, { status: 'contacted' }))}>
+                        Marcar contactado
                       </Button>
                     )}
-                    {(r.status === 'pending' || r.status === 'contacted') && (
+                    {r.status === 'scheduled' && (
                       <>
-                        <Button size="sm" variant="secondary" onClick={() => run(() => adminUpdateRequest(r.id, 'done'))}>
+                        <a
+                          href={whatsappUrl(r.phone, confirmationText(r))}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center h-9 px-3 rounded-md text-xs font-medium bg-[#25D366] text-white hover:bg-[#20bd5a]"
+                        >
+                          Enviar confirmación por WhatsApp
+                        </a>
+                        <Button size="sm" variant="secondary" onClick={() => run(() => adminUpdateRequest(r.id, { status: 'done' }))}>
                           ✓ Realizada
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => run(() => adminUpdateRequest(r.id, 'dismissed'))}>
-                          Descartar
-                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => openDraft(r)}>Reprogramar</Button>
                       </>
                     )}
-                    {(r.status === 'done' || r.status === 'dismissed') && (
-                      <Button size="sm" variant="ghost" onClick={() => run(() => adminUpdateRequest(r.id, 'pending'))}>
+                    {(isOpen || r.status === 'scheduled') && (
+                      <Button
+                        size="sm" variant="ghost" className="text-muted-fg"
+                        onClick={() => {
+                          if (window.confirm('¿Descartar esta solicitud?')) {
+                            void run(() => adminUpdateRequest(r.id, { status: 'dismissed' }));
+                          }
+                        }}
+                      >
+                        Descartar
+                      </Button>
+                    )}
+                    {view === 'history' && (
+                      <Button size="sm" variant="ghost" onClick={() => run(() => adminUpdateRequest(r.id, { status: 'pending' }))}>
                         Reabrir
                       </Button>
                     )}
                   </div>
-                </div>
-                <Contact name={r.full_name} club={r.club_name} email={r.user_email} phone={r.phone} />
-                {r.availability && <p className="text-xs text-muted-fg">🕒 Puede: <span className="text-fg">{r.availability}</span></p>}
-                {r.topic && <p className="text-xs text-muted-fg">Tema: <span className="text-fg">{r.topic}</span></p>}
+                )}
               </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <h3 className="text-sm font-semibold pt-2">📅 Turnos</h3>
-
-      {/* Alta de turnos */}
-      <div className="rounded-lg border border-border bg-surface-2/40 p-3 grid gap-3 md:grid-cols-6 items-end">
-        <div className="space-y-1 md:col-span-1">
-          <Label htmlFor="tr-date">Fecha</Label>
-          <Input id="tr-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div className="space-y-1 md:col-span-2">
-          <Label htmlFor="tr-times">Horarios (HH:MM, separados por coma)</Label>
-          <Input id="tr-times" value={times} onChange={(e) => setTimes(e.target.value)} placeholder="10:00, 11:00, 18:30" />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="tr-dur">Duración (min)</Label>
-          <Input
-            id="tr-dur" type="number" min={15} max={180} step={15}
-            value={duration} onChange={(e) => setDuration(Number(e.target.value) || 45)}
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="tr-weeks">Repetir (semanas)</Label>
-          <Input
-            id="tr-weeks" type="number" min={0} max={12}
-            value={weeks} onChange={(e) => setWeeks(Math.max(0, Math.min(12, Number(e.target.value) || 0)))}
-          />
-        </div>
-        <Button onClick={handleCreate} disabled={saving}>{saving ? 'Guardando…' : 'Agregar turnos'}</Button>
-        <div className="space-y-1 md:col-span-6">
-          <Label htmlFor="tr-note">Nota visible para el usuario (opcional)</Label>
-          <Input id="tr-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej: por Google Meet" />
-        </div>
-      </div>
-
-      {/* Turnos */}
-      {loading ? (
-        <div className="py-8 text-center text-sm text-muted-fg">Cargando…</div>
-      ) : days.length === 0 ? (
-        <div className="py-8 text-center text-sm text-muted-fg">Todavía no cargaste turnos.</div>
-      ) : (
-        <div className="space-y-4">
-          {days.map(([day, list]) => (
-            <div key={day} className="space-y-2">
-              <div className="text-xs font-medium text-muted-fg capitalize">{formatSlotDay(list[0].starts_at)}</div>
-              <ul className="rounded-lg border border-border divide-y divide-border/60">
-                {list.map((s) => {
-                  const past = new Date(s.starts_at).getTime() < Date.now();
-                  return (
-                    <li key={s.slot_id} className={cn('px-3 py-2.5 text-sm space-y-2', past && 'opacity-60')}>
-                      <div className="flex items-center gap-3 flex-wrap">
-                        <span className="font-mono font-semibold">{formatSlotTime(s.starts_at)}</span>
-                        <span className="text-[11px] text-muted-fg">{s.duration_min} min</span>
-                        {s.booking_id ? (
-                          <span className={cn(
-                            'text-[10px] px-2 py-0.5 rounded border',
-                            s.status === 'done'
-                              ? 'bg-green-500/15 text-green-300 border-green-500/40'
-                              : 'bg-blue-500/15 text-blue-300 border-blue-500/40',
-                          )}>
-                            {s.status === 'done' ? 'Realizada' : 'Reservada'}
-                          </span>
-                        ) : (
-                          <span className="text-[10px] px-2 py-0.5 rounded border border-border text-muted-fg">Libre</span>
-                        )}
-                        <div className="ml-auto flex gap-1.5">
-                          {s.booking_id && s.status === 'booked' && (
-                            <>
-                              <Button size="sm" variant="secondary"
-                                onClick={() => run(() => adminUpdateBooking(s.booking_id as string, { status: 'done' }))}>
-                                ✓ Realizada
-                              </Button>
-                              <Button size="sm" variant="ghost"
-                                onClick={() => {
-                                  if (window.confirm('¿Cancelar esta reserva? El turno vuelve a quedar libre.')) {
-                                    void run(() => adminUpdateBooking(s.booking_id as string, { status: 'cancelled' }));
-                                  }
-                                }}>
-                                Cancelar reserva
-                              </Button>
-                            </>
-                          )}
-                          <Button size="sm" variant="ghost" className="text-danger"
-                            onClick={() => {
-                              const msg = s.booking_id
-                                ? 'Este turno tiene una reserva. ¿Borrarlo igual? Avisale al usuario.'
-                                : '¿Borrar este turno?';
-                              if (window.confirm(msg)) void run(() => adminDeleteSlot(s.slot_id));
-                            }}>
-                            Borrar
-                          </Button>
-                        </div>
-                      </div>
-                      {s.booking_id && (
-                        <Contact name={s.full_name} club={s.club_name} email={s.user_email} phone={s.phone} />
-                      )}
-                      {s.topic && <p className="text-xs text-muted-fg">Tema: <span className="text-fg">{s.topic}</span></p>}
-                      {s.note && !s.booking_id && <p className="text-[11px] text-muted-fg">{s.note}</p>}
-                      {s.booking_id && s.status === 'booked' && (
-                        <div className="flex gap-2">
-                          <Input
-                            value={links[s.booking_id] ?? ''}
-                            onChange={(e) => setLinks((l) => ({ ...l, [s.booking_id as string]: e.target.value }))}
-                            placeholder="Link de la videollamada (Meet, Zoom…)"
-                            className="h-9 text-xs"
-                          />
-                          <Button size="sm" variant="outline"
-                            disabled={(links[s.booking_id] ?? '') === (s.meeting_url ?? '')}
-                            onClick={() => {
-                              const url = (links[s.booking_id as string] ?? '').trim();
-                              if (url && !/^https?:\/\//i.test(url)) { setError('El link tiene que empezar con https://'); return; }
-                              void run(() => adminUpdateBooking(s.booking_id as string, { meeting_url: url || null }));
-                            }}>
-                            Guardar link
-                          </Button>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

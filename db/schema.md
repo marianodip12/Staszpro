@@ -31,8 +31,8 @@ Snapshot: 2026-09-03. Todas las tablas con **RLS habilitado**.
 | `video_players` / `video_events` / `video_annotations` / `video_timelines` | 0 / 16 / 0 / 0 | Eventos taggeados sobre video. |
 | `page_visits` | 1747 | Instrumentación de visitas (`src/lib/visits.ts`). |
 | `notification_log` | 0 | Log de notificaciones enviadas. |
-| `training_slots` / `training_bookings` | 0 / 0 | Capacitaciones 1 a 1: turnos que carga el admin y reservas de usuarios. RLS solo admin; usuarios vía RPC. `db/migrations/20261227_capacitaciones.sql`. |
-| `training_requests` | 0 | Solicitudes de capacitación sin turno (teléfono, temas, disponibilidad). RLS solo admin. `db/migrations/20261227_capacitaciones_solicitudes.sql`. |
+| `training_slots` / `training_bookings` | 0 / 0 | Flujo de turnos auto-reservables. **Sin uso en la app** desde 2026-12-27 (reemplazado por `training_requests`). |
+| `training_requests` | 0 | Solicitudes de capacitación: el entrenador pide (teléfono, temas, disponibilidad) y el admin agenda (`scheduled_at`, `meeting_url`). Estados pending → contacted → scheduled → done / dismissed / cancelled. RLS solo admin. |
 | `partidos` / `match_events` | 0 / 0 | Tablas vacías (legado / sin uso). |
 | `backup_user_plans_20260901` | 76 | Backup del reset de planes (RLS on, sin policies). |
 | `backup_players_armador_20260902` | 60 | Backup del rename "Armador"→"Central" (RLS on, sin policies). |
@@ -56,7 +56,8 @@ Snapshot: 2026-09-03. Todas las tablas con **RLS habilitado**.
 Promo 30 días (dic-2026): `promo_until_for(uuid)` / `promo_active_for(uuid)` (internas, sin grant).
 Capacitaciones: `get_available_training_slots`, `get_my_training_bookings`,
 `book_training_slot(slot, topic, phone)`, `cancel_my_training_booking`, `admin_list_training_slots`,
-`create_training_request`, `get_my_training_request`, `admin_list_training_requests`.
+`create_training_request`, `get_my_training_request`, `cancel_my_training_request`,
+`admin_list_training_requests` (las de turnos quedan sin uso).
 Migraciones versionadas desde 2026-12-27 en `db/migrations/`.
 
 ## Edge functions
