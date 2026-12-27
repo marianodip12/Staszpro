@@ -5,14 +5,27 @@ import { useAuth } from './auth';
 export type Plan = 'free' | 'pro' | 'pro_plus' | 'club' | 'elite';
 
 /**
- * MODO BETA: durante los primeros ~90 días desde el lanzamiento de v11,
- * todos los planes pagos están desbloqueados para todos los usuarios.
- * El banner BetaBanner lo comunica en cada pantalla.
+ * PROMO 30 DÍAS (fin de año 2026): todo el que tenga cuenta o se registre
+ * hasta PROMO_SIGNUP_END recibe PROMO_DAYS días con todos los planes pagos
+ * desbloqueados, contados desde PROMO_START (usuarios existentes) o desde su
+ * registro (usuarios nuevos). Internamente reutiliza el flag `betaActive`.
  *
- * Para apagar el modo beta antes de tiempo: poner una fecha en el pasado.
- * Para extenderlo: mover la fecha más adelante.
+ * Espejo en la BD: public.promo_until_for() en
+ * db/migrations/20261227_promo_30_dias.sql. Si cambiás una fecha acá,
+ * cambiala allá.
  */
-export const BETA_UNTIL = new Date('2026-08-31T23:59:59-03:00');
+export const PROMO_START = new Date('2026-12-27T00:00:00-03:00');
+export const PROMO_SIGNUP_END = new Date('2026-12-31T23:59:59-03:00');
+export const PROMO_DAYS = 30;
+
+/** Fin de la promo para un usuario según su fecha de alta, o null si no aplica. */
+export const promoUntilFor = (createdAt: string | undefined | null): Date | null => {
+  if (!createdAt) return null;
+  const created = new Date(createdAt);
+  if (Number.isNaN(created.getTime()) || created > PROMO_SIGNUP_END) return null;
+  const start = Math.max(created.getTime(), PROMO_START.getTime());
+  return new Date(start + PROMO_DAYS * 24 * 60 * 60 * 1000);
+};
 
 export interface PlanInfo {
   plan: Plan;
@@ -21,10 +34,10 @@ export interface PlanInfo {
   matchLimit: number; // -1 = ilimitado
   canCreateMatch: boolean;
   loading: boolean;
-  /** True si todavía estamos dentro de la ventana beta. */
+  /** True si el usuario está dentro de su promo (todo desbloqueado). */
   betaActive: boolean;
-  /** Fecha (Date object) en que termina la beta. */
-  betaUntil: Date;
+  /** Fecha en que termina la promo del usuario (null si no le aplica). */
+  betaUntil: Date | null;
 }
 
 const DEFAULT_PLAN_INFO: Omit<PlanInfo, 'betaActive' | 'betaUntil'> = {
@@ -91,11 +104,12 @@ export const usePlan = (): PlanInfo & { refresh: () => Promise<void> } => {
     };
   }, []);
 
-  // Beta is active normally — but DISABLED while previewing a plan, so the
-  // admin sees the real gating of that tier.
+  // La promo desbloquea todo — pero se DESACTIVA mientras el admin previsualiza
+  // un plan, para que vea el gating real de ese tier.
+  const promoUntil = useMemo(() => promoUntilFor(user?.created_at), [user?.created_at]);
   const betaActive = useMemo(
-    () => preview === null && Date.now() < BETA_UNTIL.getTime(),
-    [preview],
+    () => preview === null && promoUntil !== null && Date.now() < promoUntil.getTime(),
+    [preview, promoUntil],
   );
 
   const refresh = useCallback(async () => {
@@ -136,7 +150,7 @@ export const usePlan = (): PlanInfo & { refresh: () => Promise<void> } => {
     plan: effectivePlan,
     matchLimit: effectiveLimit,
     betaActive,
-    betaUntil: BETA_UNTIL,
+    betaUntil: promoUntil,
     refresh,
   };
 };
@@ -162,9 +176,10 @@ export const hasFormationAnalysis = (p: PlanOrInfo): boolean => {
   return plan === 'pro_plus' || plan === 'club' || plan === 'elite';
 };
 
-/** Cantidad de días restantes de beta (round-down, mínimo 0). */
-export const betaDaysLeft = (until: Date = BETA_UNTIL): number => {
+/** Días restantes de promo (round-up, mínimo 0). */
+export const betaDaysLeft = (until: Date | null): number => {
+  if (!until) return 0;
   const ms = until.getTime() - Date.now();
   if (ms <= 0) return 0;
-  return Math.floor(ms / (1000 * 60 * 60 * 24));
+  return Math.ceil(ms / (1000 * 60 * 60 * 24));
 };

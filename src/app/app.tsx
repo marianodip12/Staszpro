@@ -20,6 +20,7 @@ import { VideoHubPage } from '@/features/video-analysis/video-hub-page';
 import { PlansPage } from '@/features/billing/plans-page';
 import { BillingReturnPage } from '@/features/billing/billing-return-page';
 import { SupportPage } from '@/features/support/support-page';
+import { TrainingPage } from '@/features/training/training-page';
 import { StaffPage } from '@/features/staff/staff-page';
 import { ProfilePage } from '@/features/profile/profile-page';
 import { PlayerHomePage } from '@/features/player/player-home-page';
@@ -76,6 +77,7 @@ const router = createBrowserRouter([
           { path: 'admin/support',   element: <AdminSupportPage /> },
           { path: 'plans',           element: <PlansPage /> },
           { path: 'support',         element: <SupportPage /> },
+          { path: 'training',        element: <TrainingPage /> },
           { path: 'staff',           element: <StaffPage /> },
           { path: 'profile',         element: <ProfilePage /> },
           { path: 'billing/success', element: <BillingReturnPage status="success" /> },

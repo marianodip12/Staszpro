@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/cn';
 import { AdminTicketsPanel } from './admin-tickets-panel';
+import { AdminTrainingPanel } from './admin-training-panel';
 import { Link } from 'react-router-dom';
 import { countAdminUnreadSupportMessages } from './admin-support-unread';
 
@@ -64,7 +65,7 @@ interface ActiveUser {
   minutes_ago: number;
 }
 
-type Tab = 'active' | 'matches' | 'users' | 'payments' | 'tickets' | 'visits';
+type Tab = 'active' | 'matches' | 'users' | 'payments' | 'tickets' | 'training' | 'visits';
 
 export const AdminPage = () => {
 
@@ -305,6 +306,9 @@ export const AdminPage = () => {
         </TabBtn>
         <TabBtn active={tab === 'tickets'} onClick={() => setTab('tickets')}>
           🎫 Tickets
+        </TabBtn>
+        <TabBtn active={tab === 'training'} onClick={() => setTab('training')}>
+          🎓 Capacitaciones
         </TabBtn>
         <TabBtn active={tab === 'visits'} onClick={() => setTab('visits')}>
           👁️ Visitas
@@ -645,6 +649,11 @@ export const AdminPage = () => {
         /* ─── TICKETS ─── */
         <div className="rounded-xl border border-border bg-surface p-4 md:p-5">
           <AdminTicketsPanel />
+        </div>
+      ) : tab === 'training' ? (
+        /* ─── CAPACITACIONES ─── */
+        <div className="rounded-xl border border-border bg-surface p-4 md:p-5">
+          <AdminTrainingPanel />
         </div>
       ) : (
         /* ─── VISITAS (últimos 30 días) ─── */
