@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { promoCtaLabel } from '@/lib/use-plan';
 
 const WA_NUMBER = '541126647764';
 const WA_MSG = encodeURIComponent('Hola, me interesa el plan Elite de StatzPro. ¿Podemos charlar?');
@@ -18,6 +19,8 @@ export const PricingSection = () => {
   const [audience, setAudience] = useState<'coach' | 'player'>('coach');
 
   const isPlayer = audience === 'player';
+  // Durante la promo de fin de año los planes pagos se anuncian gratis por 30 días.
+  const promoCta = promoCtaLabel();
   const ctaTo = isAuthenticated
     ? '/app/plans'
     : isPlayer
@@ -152,7 +155,7 @@ export const PricingSection = () => {
             'Mapa de tiros + zonas',
             'Exportar PDF',
           ]}
-          ctaLabel="Probar 7 días gratis"
+          ctaLabel={promoCta ?? 'Probar 7 días gratis'}
           ctaTo={ctaTo}
           recommended
         />
@@ -175,7 +178,7 @@ export const PricingSection = () => {
                 '🤖 IA y compilador',
                 'Soporte WhatsApp',
               ]}
-              ctaLabel="Probar 14 días gratis"
+              ctaLabel={promoCta ?? 'Probar 14 días gratis'}
               ctaTo={ctaTo}
               starred
             />
