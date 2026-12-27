@@ -34,10 +34,37 @@ export interface AdminTrainingSlot {
   booking_id: string | null;
   user_id: string | null;
   user_email: string | null;
+  full_name: string | null;
+  club_name: string | null;
+  phone: string | null;
   topic: string | null;
   status: TrainingStatus | null;
   meeting_url: string | null;
   booked_at: string | null;
+}
+
+export type TrainingRequestStatus = 'pending' | 'contacted' | 'done' | 'dismissed';
+
+export interface MyTrainingRequest {
+  id: string;
+  phone: string;
+  topic: string | null;
+  availability: string | null;
+  status: TrainingRequestStatus;
+  created_at: string;
+}
+
+export interface AdminTrainingRequest {
+  id: string;
+  user_id: string;
+  user_email: string | null;
+  full_name: string | null;
+  club_name: string | null;
+  phone: string;
+  topic: string | null;
+  availability: string | null;
+  status: TrainingRequestStatus;
+  created_at: string;
 }
 
 const unwrap = <T>(res: { data: T | null; error: { message: string } | null }): T => {
@@ -53,14 +80,33 @@ export const listAvailableSlots = async (): Promise<TrainingSlot[]> =>
 export const listMyBookings = async (): Promise<MyTrainingBooking[]> =>
   unwrap(await supabase.rpc('get_my_training_bookings'));
 
-export const bookSlot = async (slotId: string, topic: string): Promise<void> => {
-  const { error } = await supabase.rpc('book_training_slot', { p_slot_id: slotId, p_topic: topic });
+export const bookSlot = async (slotId: string, topic: string, phone: string): Promise<void> => {
+  const { error } = await supabase.rpc('book_training_slot', {
+    p_slot_id: slotId, p_topic: topic, p_phone: phone,
+  });
   if (error) throw new Error(error.message);
 };
 
 export const cancelMyBooking = async (bookingId: string): Promise<void> => {
   const { error } = await supabase.rpc('cancel_my_training_booking', { p_booking_id: bookingId });
   if (error) throw new Error(error.message);
+};
+
+/** Pedir capacitación sin turno. Si ya hay una pendiente, se actualiza. */
+export const createTrainingRequest = async (
+  phone: string,
+  topic: string,
+  availability: string,
+): Promise<void> => {
+  const { error } = await supabase.rpc('create_training_request', {
+    p_phone: phone, p_topic: topic, p_availability: availability,
+  });
+  if (error) throw new Error(error.message);
+};
+
+export const getMyTrainingRequest = async (): Promise<MyTrainingRequest | null> => {
+  const rows = unwrap<MyTrainingRequest[]>(await supabase.rpc('get_my_training_request'));
+  return rows[0] ?? null;
 };
 
 // ─── Admin ─────────────────────────────────────────────────────────────
@@ -101,6 +147,20 @@ export const adminUpdateBooking = async (
   if (error) throw new Error(error.message);
 };
 
+export const adminListRequests = async (): Promise<AdminTrainingRequest[]> =>
+  unwrap(await supabase.rpc('admin_list_training_requests'));
+
+export const adminUpdateRequest = async (
+  requestId: string,
+  status: TrainingRequestStatus,
+): Promise<void> => {
+  const { error } = await supabase
+    .from('training_requests')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', requestId);
+  if (error) throw new Error(error.message);
+};
+
 // ─── Formato ───────────────────────────────────────────────────────────
 
 export const formatSlotDay = (iso: string): string =>
@@ -120,4 +180,16 @@ export const groupByDay = <T extends { starts_at: string }>(items: T[]): [string
     else map.set(key, [it]);
   }
   return [...map.entries()];
+};
+
+/**
+ * Link de WhatsApp para un teléfono guardado. Con '+' se usa tal cual; sin
+ * código de país se asume Argentina (se saca el 0 inicial y se antepone 54).
+ * Es una aproximación: mostrá siempre también el número crudo.
+ */
+export const whatsappUrl = (phone: string, text?: string): string => {
+  let digits = phone.replace(/\D/g, '');
+  if (!phone.trim().startsWith('+')) digits = '54' + digits.replace(/^0+/, '');
+  const q = text ? `?text=${encodeURIComponent(text)}` : '';
+  return `https://wa.me/${digits}${q}`;
 };

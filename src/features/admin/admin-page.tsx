@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/cn';
 import { AdminTicketsPanel } from './admin-tickets-panel';
 import { AdminTrainingPanel } from './admin-training-panel';
+import { adminListRequests } from '@/lib/training-api';
 import { Link } from 'react-router-dom';
 import { countAdminUnreadSupportMessages } from './admin-support-unread';
 
@@ -76,6 +77,7 @@ export const AdminPage = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [unreadChats, setUnreadChats] = useState(0);
+  const [openTrainingRequests, setOpenTrainingRequests] = useState(0);
   const [visits, setVisits] = useState<VisitStat[]>([]);
   const [activeUsers, setActiveUsers] = useState<ActiveUser[]>([]);
   const [activeMinutes, setActiveMinutes] = useState(15);
@@ -170,6 +172,15 @@ export const AdminPage = () => {
     const iv = window.setInterval(check, 15000);
     return () => { cancelled = true; window.clearInterval(iv); };
   }, [isAdmin]);
+
+  // Solicitudes de capacitación abiertas (badge de la pestaña). Se refresca al
+  // cambiar de pestaña, así refleja lo que se gestionó en el panel.
+  useEffect(() => {
+    if (isAdmin !== true) return;
+    adminListRequests()
+      .then((rs) => setOpenTrainingRequests(rs.filter((r) => r.status === 'pending' || r.status === 'contacted').length))
+      .catch(() => { /* sin badge */ });
+  }, [isAdmin, tab]);
 
   const handlePaymentStatus = async (paymentId: string, newStatus: 'paid' | 'rejected' | 'cancelled', email: string, plan: string) => {
     const action = newStatus === 'paid' ? 'aprobar' : newStatus === 'rejected' ? 'rechazar' : 'cancelar';
@@ -308,7 +319,11 @@ export const AdminPage = () => {
           🎫 Tickets
         </TabBtn>
         <TabBtn active={tab === 'training'} onClick={() => setTab('training')}>
-          🎓 Capacitaciones
+          🎓 Capacitaciones {openTrainingRequests > 0 && (
+            <span className="ml-1 text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold">
+              {openTrainingRequests}
+            </span>
+          )}
         </TabBtn>
         <TabBtn active={tab === 'visits'} onClick={() => setTab('visits')}>
           👁️ Visitas

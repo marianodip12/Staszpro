@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/input';
+import { Input, Label } from '@/components/ui/input';
+import { getMyProfile } from '@/lib/profile-api';
 import { cn } from '@/lib/cn';
 import {
   bookSlot,
   cancelMyBooking,
+  createTrainingRequest,
+  getMyTrainingRequest,
   formatSlotDay,
   formatSlotTime,
   groupByDay,
   listAvailableSlots,
   listMyBookings,
   type MyTrainingBooking,
+  type MyTrainingRequest,
   type TrainingSlot,
 } from '@/lib/training-api';
 
@@ -93,6 +97,12 @@ const TOPIC_GROUPS: { title: string; icon: string; topics: string[] }[] = [
 ];
 
 const TOPIC_MAX = 500;
+const PHONE_PLACEHOLDER = '+54 9 11 2345 6789';
+const textareaCls =
+  'w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-muted-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60';
+
+/** Al menos 6 dígitos: la validación real la hace la BD. */
+const phoneLooksValid = (p: string) => p.replace(/\D/g, '').length >= 6;
 
 const TIMEZONE = (() => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; }
@@ -122,13 +132,27 @@ export const TrainingPage = () => {
   ].filter(Boolean).join(' ');
   const topicTooLong = composedTopic.length > TOPIC_MAX;
   const [saving, setSaving] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [availability, setAvailability] = useState('');
+  const [myRequest, setMyRequest] = useState<MyTrainingRequest | null>(null);
+  const [editingRequest, setEditingRequest] = useState(false);
+  const [requestSaving, setRequestSaving] = useState(false);
+
+  // Precarga el teléfono del perfil (si lo tiene).
+  useEffect(() => {
+    if (!user) return;
+    getMyProfile()
+      .then((p) => { if (p?.phone) setPhone((cur) => cur || p.phone || ''); })
+      .catch(() => { /* sin perfil: el usuario lo escribe */ });
+  }, [user]);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [s, b] = await Promise.all([listAvailableSlots(), listMyBookings()]);
+      const [s, b, req] = await Promise.all([listAvailableSlots(), listMyBookings(), getMyTrainingRequest()]);
       setSlots(s);
       setBookings(b);
+      setMyRequest(req);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudieron cargar los turnos');
     } finally {
@@ -151,7 +175,7 @@ export const TrainingPage = () => {
     setSaving(true);
     setError(null);
     try {
-      await bookSlot(selected, composedTopic.slice(0, TOPIC_MAX));
+      await bookSlot(selected, composedTopic.slice(0, TOPIC_MAX), phone);
       setSelected(null);
       setTopic('');
       setPicked([]);
@@ -161,6 +185,23 @@ export const TrainingPage = () => {
       await load();
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRequest = async () => {
+    setRequestSaving(true);
+    setError(null);
+    try {
+      await createTrainingRequest(phone, composedTopic.slice(0, TOPIC_MAX), availability);
+      setTopic('');
+      setPicked([]);
+      setAvailability('');
+      setEditingRequest(false);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo enviar la solicitud');
+    } finally {
+      setRequestSaving(false);
     }
   };
 
@@ -245,8 +286,8 @@ export const TrainingPage = () => {
               {days.length === 0 ? (
                 <div className="py-8 text-center text-sm text-muted-fg">
                   <div className="text-3xl mb-2">📅</div>
-                  <p>No hay turnos disponibles por ahora.</p>
-                  <p className="text-[11px] mt-1">Volvé en unos días o escribinos desde Soporte.</p>
+                  <p>No hay turnos cargados por ahora.</p>
+                  <p className="text-[11px] mt-1">Dejanos tu número abajo y te escribimos para coordinar.</p>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -301,17 +342,108 @@ export const TrainingPage = () => {
                       className="w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-muted-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                     />
                   </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="training-phone">Tu WhatsApp / teléfono</Label>
+                    <Input
+                      id="training-phone" type="tel" inputMode="tel" autoComplete="tel"
+                      value={phone} onChange={(e) => setPhone(e.target.value)}
+                      placeholder={PHONE_PLACEHOLDER} maxLength={30}
+                    />
+                    <p className="text-[11px] text-muted-fg">Con código de país y área, para escribirte antes de la charla.</p>
+                  </div>
                   {topicTooLong && (
                     <p className="text-xs text-amber-400">
                       Elegiste muchos temas: se guardan los primeros. Si querés, sacá alguno o contanos el resto en la charla.
                     </p>
                   )}
-                  <Button onClick={handleBook} disabled={saving}>
+                  <Button onClick={handleBook} disabled={saving || !phoneLooksValid(phone)}>
                     {saving ? 'Reservando…' : 'Confirmar reserva'}
                   </Button>
                 </div>
               )}
             </section>
+          )}
+
+          {!upcoming && !selectedSlot && (
+            myRequest && !editingRequest ? (
+              <section className="rounded-xl border border-green-500/40 bg-green-500/10 p-4 md:p-5 space-y-2">
+                <div className="text-sm font-semibold text-green-300">✓ Recibimos tu solicitud</div>
+                <p className="text-sm">
+                  Te vamos a escribir al <span className="font-semibold">{myRequest.phone}</span> para coordinar la capacitación.
+                </p>
+                {myRequest.availability && (
+                  <p className="text-xs text-muted-fg">Disponibilidad: <span className="text-fg">{myRequest.availability}</span></p>
+                )}
+                {myRequest.topic && (
+                  <p className="text-xs text-muted-fg">Tema: <span className="text-fg">{myRequest.topic}</span></p>
+                )}
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => {
+                    setPhone(myRequest.phone);
+                    setAvailability(myRequest.availability ?? '');
+                    setTopic(myRequest.topic ?? '');
+                    setEditingRequest(true);
+                  }}
+                >
+                  Modificar solicitud
+                </Button>
+              </section>
+            ) : (
+              <section className="rounded-xl border border-border bg-surface p-4 md:p-5 space-y-3">
+                <div>
+                  <h2 className="text-sm font-semibold">
+                    {days.length === 0 ? '📲 Pedí tu capacitación' : '📲 ¿Ningún horario te sirve?'}
+                  </h2>
+                  <p className="text-xs text-muted-fg">
+                    Dejanos tu número y cuándo podés: te escribimos por WhatsApp para coordinar.
+                    Marcá abajo los temas que te interesan.
+                  </p>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="req-phone">Tu WhatsApp / teléfono</Label>
+                    <Input
+                      id="req-phone" type="tel" inputMode="tel" autoComplete="tel"
+                      value={phone} onChange={(e) => setPhone(e.target.value)}
+                      placeholder={PHONE_PLACEHOLDER} maxLength={30}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="req-availability">¿Cuándo podés? (opcional)</Label>
+                    <Input
+                      id="req-availability" value={availability}
+                      onChange={(e) => setAvailability(e.target.value)} maxLength={300}
+                      placeholder="Ej: martes y jueves después de las 19"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  {picked.length > 0 && (
+                    <p className="text-xs text-muted-fg">
+                      Temas elegidos: <span className="text-fg">{picked.join(' · ')}</span>
+                    </p>
+                  )}
+                  <Label htmlFor="req-topic">Contanos sobre tu equipo o qué necesitás (opcional)</Label>
+                  <textarea
+                    id="req-topic" value={topic} onChange={(e) => setTopic(e.target.value)}
+                    maxLength={TOPIC_MAX} rows={2} className={textareaCls}
+                    placeholder="Ej: dirijo una primera femenina y quiero preparar mejor los partidos…"
+                  />
+                </div>
+                {topicTooLong && (
+                  <p className="text-xs text-amber-400">Elegiste muchos temas: se guardan los primeros.</p>
+                )}
+                <div className="flex gap-2">
+                  <Button onClick={handleRequest} disabled={requestSaving || !phoneLooksValid(phone)}>
+                    {requestSaving ? 'Enviando…' : editingRequest ? 'Guardar cambios' : 'Enviar solicitud'}
+                  </Button>
+                  {editingRequest && (
+                    <Button variant="ghost" onClick={() => setEditingRequest(false)}>Cancelar</Button>
+                  )}
+                </div>
+              </section>
+            )
           )}
 
           <section className="rounded-xl border border-border bg-surface p-4 md:p-5 space-y-4">
@@ -320,7 +452,9 @@ export const TrainingPage = () => {
               <p className="text-xs text-muted-fg">
                 {upcoming
                   ? 'Todo esto se puede ver en una capacitación. Si querés sumar algo, avisanos por Soporte.'
-                  : 'Marcá lo que te interesa y lo preparamos para tu capacitación. Si no sabés por dónde empezar, elegí la charla libre.'}
+                  : myRequest && !editingRequest
+                    ? 'Todo esto se puede ver en una capacitación. Para sumar temas a tu solicitud, tocá "Modificar solicitud".'
+                    : 'Marcá lo que te interesa y lo preparamos para tu capacitación. Si no sabés por dónde empezar, elegí la charla libre.'}
               </p>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
