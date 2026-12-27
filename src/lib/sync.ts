@@ -26,6 +26,8 @@ let userId: string | null = null;
 // si no, es su propio auth uid.
 let dataUid: string | null = null;
 let unsubscribeStore: (() => void) | null = null;
+/** true si esta pestaña ya tuvo una sesión (aunque después se cerró). */
+let hadSessionThisTab = false;
 
 // Cache de IDs ya sincronizados (local_id → supabase UUID) para evitar duplicar
 const teamCache = new Map<string, string>();
@@ -812,15 +814,21 @@ export async function initSync(): Promise<void> {
   console.log('[sync] inicializando...');
 
   const uid = await ensureAnonSession();
-  if (!uid) {
-    console.warn('[sync] no hay user, sync deshabilitado');
-    return;
+  if (uid) {
+    userId = uid;
+    hadSessionThisTab = true;
+    dataUid = clubDataOwner(uid);
+    console.log('[sync] user:', uid, dataUid !== uid ? `(club ctx → ${dataUid})` : '');
+    await bootstrapForUser(dataUid);
+  } else {
+    // ⚠️ FIX "me registré y no se guardó nada": el login anónimo está
+    // desactivado, así que un visitante que llega sin sesión no tiene uid acá.
+    // Antes hacíamos `return` y nunca se registraban el listener de sesión ni
+    // la suscripción al store: si después se registraba o entraba por mail
+    // (sin recargar la página) no se sembraba el demo ni se subía nada a la
+    // nube. Ahora seguimos y el listener de abajo arranca el sync en el login.
+    console.warn('[sync] sin sesión todavía; el sync arranca cuando inicie sesión');
   }
-  userId = uid;
-  dataUid = clubDataOwner(uid);
-  console.log('[sync] user:', uid, dataUid !== uid ? `(club ctx → ${dataUid})` : '');
-
-  await bootstrapForUser(dataUid);
 
   // ⚠️ FIX "inicio sesión y no veo mis partidos hasta refrescar":
   // initSync corre UNA vez al boot. Si el usuario después se loguea
@@ -829,9 +837,21 @@ export async function initSync(): Promise<void> {
   // re-bootstrapeamos con caches y store limpios.
   supabase.auth.onAuthStateChange((event, session) => {
     const newUid = session?.user?.id ?? null;
+    if (event === 'SIGNED_IN' && newUid && userId === null && !hadSessionThisTab) {
+      // Primer login en esta pestaña (llegó sin sesión): mismo camino que al
+      // recargar con sesión. No borramos el store local, así lo que cargó
+      // antes de registrarse se sube a su cuenta.
+      console.log('[sync] primer login en esta pestaña, bootstrap:', newUid);
+      userId = newUid;
+      hadSessionThisTab = true;
+      dataUid = clubDataOwner(newUid);
+      void bootstrapForUser(dataUid);
+      return;
+    }
     if (event === 'SIGNED_IN' && newUid && newUid !== userId) {
       console.log('[sync] cambio de usuario, re-bootstrap:', newUid);
       userId = newUid;
+      hadSessionThisTab = true;
       // El contexto de club pertenece a la cuenta anterior: lo limpiamos.
       clearClubContextSilent();
       dataUid = newUid;
