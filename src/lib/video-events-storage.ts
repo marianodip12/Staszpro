@@ -20,6 +20,10 @@ import type {
   TimelineSegment,
 } from '@/domain/video-events';
 
+/** uid de la sesión actual (lee la sesión local, sin request). */
+const currentUid = async (): Promise<string | null> =>
+  (await supabase.auth.getSession()).data.session?.user.id ?? null;
+
 // ════════════════════════════════════════════════════════════════════════════
 // VIDEO EVENTS
 // ════════════════════════════════════════════════════════════════════════════
@@ -66,11 +70,15 @@ export const createVideoEvent = async (input: CreateVideoEventInput): Promise<Vi
   return data as VideoEvent;
 };
 
-export const listVideoEvents = async (matchLocalId: string): Promise<VideoEvent[]> => {
+export const listVideoEvents = async (matchLocalId: string, ownerId?: string | null): Promise<VideoEvent[]> => {
+  // ownerId: dueño del video en la vista compartida; si no, el usuario logueado.
+  const uid = ownerId ?? await currentUid();
+  if (!uid) return [];
   const { data, error } = await supabase
     .from('video_events')
     .select('*')
     .eq('match_local_id', matchLocalId)
+    .eq('user_id', uid)
     .order('time', { ascending: true });
   if (error) throw error;
   return (data ?? []) as VideoEvent[];
@@ -132,11 +140,15 @@ export const createVideoPlayer = async (input: CreateVideoPlayerInput): Promise<
   return data as VideoPlayer;
 };
 
-export const listVideoPlayers = async (matchLocalId: string): Promise<VideoPlayer[]> => {
+export const listVideoPlayers = async (matchLocalId: string, ownerId?: string | null): Promise<VideoPlayer[]> => {
+  // ownerId: dueño del video en la vista compartida; si no, el usuario logueado.
+  const uid = ownerId ?? await currentUid();
+  if (!uid) return [];
   const { data, error } = await supabase
     .from('video_players')
     .select('*')
     .eq('match_local_id', matchLocalId)
+    .eq('user_id', uid)
     .order('name', { ascending: true });
   if (error) throw error;
   return (data ?? []) as VideoPlayer[];
@@ -214,10 +226,13 @@ export const listVideoAnnotationsForClip = async (clipId: string): Promise<Video
 };
 
 export const listVideoAnnotationsForMatch = async (matchLocalId: string): Promise<VideoAnnotation[]> => {
+  const uid = await currentUid();
+  if (!uid) return [];
   const { data, error } = await supabase
     .from('video_annotations')
     .select('*')
     .eq('match_local_id', matchLocalId)
+    .eq('user_id', uid)
     .order('time_in', { ascending: true });
   if (error) throw error;
   return (data ?? []) as VideoAnnotation[];
@@ -257,10 +272,13 @@ export const createVideoTimeline = async (input: CreateVideoTimelineInput): Prom
 };
 
 export const listVideoTimelines = async (matchLocalId: string): Promise<VideoTimeline[]> => {
+  const uid = await currentUid();
+  if (!uid) return [];
   const { data, error } = await supabase
     .from('video_timelines')
     .select('*')
     .eq('match_local_id', matchLocalId)
+    .eq('user_id', uid)
     .order('updated_at', { ascending: false });
   if (error) throw error;
   return (data ?? []) as VideoTimeline[];
