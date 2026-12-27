@@ -21,6 +21,79 @@ const STATUS_LABELS: Record<MyTrainingBooking['status'], { label: string; cls: s
   cancelled: { label: 'Cancelada', cls: 'bg-surface-2 text-muted-fg border-border' },
 };
 
+/**
+ * Todo lo que se puede ver en una capacitación, agrupado. El entrenador marca
+ * lo que le interesa y viaja como tema de la reserva.
+ */
+const TOPIC_GROUPS: { title: string; icon: string; topics: string[] }[] = [
+  {
+    title: 'Primeros pasos', icon: '🚀',
+    topics: [
+      'Crear equipos y cargar el plantel',
+      'Crear un partido (local, rival, competencia)',
+      'Modo Rápido vs Modo Completo: cuál usar',
+      'Usar StatzPro desde el celular en la cancha',
+    ],
+  },
+  {
+    title: 'Carga en vivo', icon: '⏱️',
+    topics: [
+      'Registrar goles, tiros, atajadas y errores',
+      'Zona de tiro y cuadrante del arco',
+      'Pérdidas y sus motivos',
+      'Sanciones: 2 min, tarjetas y 7 m',
+      'Cambios, formación y minutos jugados',
+      'Corregir o borrar eventos cargados',
+    ],
+  },
+  {
+    title: 'Análisis del partido', icon: '📊',
+    topics: [
+      'Leer el mapa de tiros y la eficacia por zona',
+      'Estadísticas y rendimiento del arquero',
+      'Rendimiento por jugador',
+      'Análisis por formación (6:0, 5:1, superioridad…)',
+      'Análisis por período y línea de tiempo del score',
+    ],
+  },
+  {
+    title: 'Temporada y evolución', icon: '📈',
+    topics: [
+      'Stats acumuladas de la temporada',
+      'Evolución del equipo y de cada jugador',
+      'Liga y comparativas entre partidos',
+    ],
+  },
+  {
+    title: 'Video e IA', icon: '🎥',
+    topics: [
+      'Análisis con video de YouTube',
+      'Marcar jugadas y armar clips',
+      'Análisis del partido con IA',
+    ],
+  },
+  {
+    title: 'Compartir y trabajar en equipo', icon: '🤝',
+    topics: [
+      'Compartir un partido por link',
+      'Exportar el análisis en PDF',
+      'Invitar al cuerpo técnico (Mi Staff)',
+      'Perfil de jugador: stats personales',
+    ],
+  },
+  {
+    title: 'Charla con el entrenador', icon: '💬',
+    topics: [
+      'Charla libre: contame tu equipo y vemos cómo usar los datos',
+      'Preparar un partido o estudiar a un rival con los datos',
+      'Qué datos mirar según la categoría (formativas, mayores)',
+      'Ideas y sugerencias: qué le falta a StatzPro',
+    ],
+  },
+];
+
+const TOPIC_MAX = 500;
+
 const TIMEZONE = (() => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; }
 })();
@@ -37,6 +110,17 @@ export const TrainingPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [topic, setTopic] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+
+  const togglePicked = (t: string) =>
+    setPicked((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]));
+
+  // Temas marcados + comentario libre, en el texto que se guarda (máx. 500).
+  const composedTopic = [
+    picked.length > 0 ? `Temas: ${picked.join('; ')}.` : '',
+    topic.trim(),
+  ].filter(Boolean).join(' ');
+  const topicTooLong = composedTopic.length > TOPIC_MAX;
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -67,9 +151,10 @@ export const TrainingPage = () => {
     setSaving(true);
     setError(null);
     try {
-      await bookSlot(selected, topic);
+      await bookSlot(selected, composedTopic.slice(0, TOPIC_MAX));
       setSelected(null);
       setTopic('');
+      setPicked([]);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo reservar');
@@ -95,8 +180,9 @@ export const TrainingPage = () => {
       <div className="space-y-1">
         <h1 className="text-xl md:text-2xl font-bold">🎓 Capacitación 1 a 1</h1>
         <p className="text-sm text-muted-fg">
-          Reservá una videollamada gratuita con el equipo de StatzPro para aprender a cargar partidos,
-          leer las estadísticas o armar el análisis de tu equipo.
+          Reservá una videollamada gratuita con el equipo de StatzPro. Vemos juntos cómo cargar
+          partidos, leer las estadísticas y usar los datos con tu equipo — o simplemente charlamos
+          sobre tu equipo y lo que necesitás.
         </p>
       </div>
 
@@ -199,17 +285,27 @@ export const TrainingPage = () => {
                   </p>
                   {selectedSlot.note && <p className="text-xs text-muted-fg">{selectedSlot.note}</p>}
                   <div className="space-y-1.5">
-                    <Label htmlFor="training-topic">¿Qué te gustaría ver? (opcional)</Label>
+                    {picked.length > 0 && (
+                      <p className="text-xs text-muted-fg">
+                        Temas elegidos: <span className="text-fg">{picked.join(' · ')}</span>
+                      </p>
+                    )}
+                    <Label htmlFor="training-topic">Contanos sobre tu equipo o qué necesitás (opcional)</Label>
                     <textarea
                       id="training-topic"
                       value={topic}
                       onChange={(e) => setTopic(e.target.value)}
-                      maxLength={500}
+                      maxLength={TOPIC_MAX}
                       rows={3}
-                      placeholder="Ej: cómo cargar un partido en vivo, leer el mapa de tiros, armar el staff…"
+                      placeholder="Ej: dirijo una primera femenina, cargo los partidos desde el celular y quiero preparar mejor los partidos…"
                       className="w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-muted-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                     />
                   </div>
+                  {topicTooLong && (
+                    <p className="text-xs text-amber-400">
+                      Elegiste muchos temas: se guardan los primeros. Si querés, sacá alguno o contanos el resto en la charla.
+                    </p>
+                  )}
                   <Button onClick={handleBook} disabled={saving}>
                     {saving ? 'Reservando…' : 'Confirmar reserva'}
                   </Button>
@@ -217,6 +313,52 @@ export const TrainingPage = () => {
               )}
             </section>
           )}
+
+          <section className="rounded-xl border border-border bg-surface p-4 md:p-5 space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold">¿Qué podemos ver?</h2>
+              <p className="text-xs text-muted-fg">
+                {upcoming
+                  ? 'Todo esto se puede ver en una capacitación. Si querés sumar algo, avisanos por Soporte.'
+                  : 'Marcá lo que te interesa y lo preparamos para tu capacitación. Si no sabés por dónde empezar, elegí la charla libre.'}
+              </p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              {TOPIC_GROUPS.map((g) => (
+                <div key={g.title} className="space-y-2">
+                  <div className="text-xs font-semibold">{g.icon} {g.title}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {g.topics.map((t) => {
+                      const on = picked.includes(t);
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          disabled={!!upcoming}
+                          aria-pressed={on}
+                          onClick={() => togglePicked(t)}
+                          className={cn(
+                            'text-left text-[11px] leading-snug px-2.5 py-1.5 rounded-md border transition-colors',
+                            on
+                              ? 'bg-primary/15 border-primary/60 text-primary'
+                              : 'border-border bg-surface-2/60 text-fg/90 hover:border-primary/40',
+                            upcoming && 'cursor-default hover:border-border',
+                          )}
+                        >
+                          {on ? '✓ ' : ''}{t}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {!upcoming && picked.length > 0 && (
+              <p className="text-xs text-primary">
+                {picked.length} tema{picked.length === 1 ? '' : 's'} elegido{picked.length === 1 ? '' : 's'} · elegí un turno arriba para reservar
+              </p>
+            )}
+          </section>
 
           {history.length > 0 && (
             <section className="space-y-2">
