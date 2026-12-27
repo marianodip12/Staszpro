@@ -36,8 +36,8 @@ export const SharedAnalysisPage = () => {
 
         // Load events + players for this analysis
         const [evs, pls] = await Promise.all([
-          listVideoEvents(asset.match_local_id).catch(() => []),
-          listVideoPlayers(asset.match_local_id).catch(() => []),
+          listVideoEvents(asset.match_local_id, asset.user_id).catch(() => []),
+          listVideoPlayers(asset.match_local_id, asset.user_id).catch(() => []),
         ]);
         if (cancelled) return;
         setEvents(evs);

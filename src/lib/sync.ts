@@ -748,11 +748,13 @@ async function purgeLocalDeletedMatches(): Promise<void> {
         .from('events').select('local_id, id, deleted_at')
         .eq('match_id', dbId);
       if (!serverEvents) { updatedCompleted.push(m); continue; }
-      const validLocalIds = new Set(
-        serverEvents.filter((e: any) => e.deleted_at == null)
+      // Solo purgar tombstones. Un evento que todavía no se subió (sync en
+      // curso) no está en el server y NO debe borrarse del store local.
+      const deletedLocalIds = new Set(
+        serverEvents.filter((e: any) => e.deleted_at != null)
           .map((e: any) => e.local_id ?? e.id),
       );
-      const filteredEvents = m.events.filter((e) => validLocalIds.has(e.id));
+      const filteredEvents = m.events.filter((e) => !deletedLocalIds.has(e.id));
       if (filteredEvents.length !== m.events.length) {
         anyEventsChanged = true;
         const before = m.events.length;

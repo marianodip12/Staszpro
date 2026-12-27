@@ -63,3 +63,9 @@ Migraciones versionadas desde 2026-12-27 en `db/migrations/`.
 ## Edge functions
 
 `mp-create-preference`, `mp-webhook`, `ai-match-analysis` (todas ACTIVE).
+
+## Storage
+
+- Bucket `match-videos` (público para reproducir por URL). Listar/subir/
+  reemplazar/borrar solo en la carpeta propia (`<uid>/...`); admin puede
+  listar todo. Ver `migrations/20261227_videos_solo_dueno.sql`.

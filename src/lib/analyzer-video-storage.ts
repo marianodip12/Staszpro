@@ -12,6 +12,10 @@ import { supabase } from './supabase';
 
 const BUCKET = 'match-videos';
 
+/** uid de la sesión actual (lee la sesión local, sin request). */
+const currentUid = async (): Promise<string | null> =>
+  (await supabase.auth.getSession()).data.session?.user.id ?? null;
+
 export interface AnalyzerVideoAsset {
   id: string;
   user_id: string | null;
@@ -27,10 +31,13 @@ export interface AnalyzerVideoAsset {
 
 /** Get the most recent video asset for a match (analyzer). */
 export const getAnalyzerVideo = async (matchLocalId: string): Promise<AnalyzerVideoAsset | null> => {
+  const uid = await currentUid();
+  if (!uid) return null;
   const { data, error } = await supabase
     .from('video_assets')
     .select('id,user_id,match_local_id,source_type,storage_path,youtube_url,youtube_video_id,original_name,file_size,share_token')
     .eq('match_local_id', matchLocalId)
+    .eq('user_id', uid)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -57,7 +64,7 @@ export const saveYouTubeVideo = async (
   youtubeVideoId: string,
 ): Promise<AnalyzerVideoAsset> => {
   // Delete any prior asset for this match (one video per analysis)
-  await supabase.from('video_assets').delete().eq('match_local_id', matchLocalId);
+  await supabase.from('video_assets').delete().eq('match_local_id', matchLocalId).eq('user_id', userId);
 
   const { data, error } = await supabase
     .from('video_assets')
@@ -109,11 +116,12 @@ export const uploadLocalVideo = async (
   const { data: prior } = await supabase
     .from('video_assets')
     .select('id,storage_path')
-    .eq('match_local_id', matchLocalId);
+    .eq('match_local_id', matchLocalId)
+    .eq('user_id', userId);
   if (prior && prior.length > 0) {
     const paths = prior.map((p: { storage_path: string }) => p.storage_path).filter(Boolean);
     if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
-    await supabase.from('video_assets').delete().eq('match_local_id', matchLocalId);
+    await supabase.from('video_assets').delete().eq('match_local_id', matchLocalId).eq('user_id', userId);
   }
 
   const { data, error } = await supabase
