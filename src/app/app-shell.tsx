@@ -256,6 +256,21 @@ export const AppShell = () => {
             💬 <span>Soporte</span>
           </NavLink>
 
+          {/* Capacitación 1 a 1 — visible para todos los logueados */}
+          <NavLink
+            to="/app/training"
+            className={({ isActive }) =>
+              cn(
+                'flex items-center gap-3 px-3 py-2 rounded-md transition-colors text-sm font-medium mt-1',
+                isActive
+                  ? 'bg-primary/15 text-primary'
+                  : 'text-muted-fg hover:text-fg hover:bg-surface-2',
+              )
+            }
+          >
+            🎓 <span>Capacitación 1 a 1</span>
+          </NavLink>
+
           {/* Admin link — only visible for admins */}
           {isAdmin && (
             <NavLink

@@ -433,6 +433,15 @@ const OptionsPanel = ({
         🎫 <span>Crear ticket formal</span>
       </Link>
     )}
+    {isAuthenticated && (
+      <Link
+        to="/app/training"
+        onClick={onClose}
+        className="flex items-center gap-2.5 px-3 py-2.5 rounded-md bg-surface-2 border border-border text-sm font-medium hover:bg-surface-2/70 transition-colors"
+      >
+        🎓 <span>Reservar capacitación 1 a 1</span>
+      </Link>
+    )}
     <a
       href={waUrl}
       target="_blank"

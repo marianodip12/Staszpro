@@ -117,6 +117,19 @@ export const SupportPage = () => {
 
       <BetaBanner />
 
+      <button
+        type="button"
+        onClick={() => navigate('/app/training')}
+        className="w-full text-left rounded-xl border border-primary/30 bg-primary/5 hover:bg-primary/10 p-4 flex items-center gap-3 transition-colors"
+      >
+        <span className="text-2xl">🎓</span>
+        <span className="flex-1">
+          <span className="block text-sm font-semibold">¿Necesitás una mano? Reservá una capacitación 1 a 1</span>
+          <span className="block text-xs text-muted-fg">Videollamada gratuita para aprender a sacarle el jugo a StatzPro.</span>
+        </span>
+        <span className="text-primary text-sm">→</span>
+      </button>
+
       {/* Formulario nuevo ticket */}
       <section className="rounded-xl border border-border bg-surface p-4 md:p-5 space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-fg">
